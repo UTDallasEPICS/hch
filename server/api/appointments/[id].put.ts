@@ -5,6 +5,7 @@ import { normalizeVideoJoinUrl, parseVideoProviderInput } from '../../utils/vide
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import type { VideoConferenceProvider } from '../../../prisma/generated/enums'
 import { MAX_RECURRING_OCCURRENCES } from '../../utils/appointment-constants'
+import { syncAppointmentUpsert, syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { emailUsers, notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
 import { addClinicTime, clinicDateTime, formatClinicTime } from '../../utils/clinic-time'
 
@@ -54,6 +55,7 @@ function getOccurrencesUntilEndDate(
   }
   return count
 }
+
 export default defineEventHandler(async (event) => {
   requireStaff(event)
 
@@ -233,6 +235,9 @@ export default defineEventHandler(async (event) => {
       )
 
       if (toDelete.length > 0) {
+        for (const appointment of toDelete) {
+          await syncAppointmentDelete(appointment.id)
+        }
         await prisma.appointment.deleteMany({
           where: {
             id: {
@@ -322,6 +327,9 @@ export default defineEventHandler(async (event) => {
       )
 
       if (toDelete.length > 0) {
+        for (const appointment of toDelete) {
+          await syncAppointmentDelete(appointment.id)
+        }
         await prisma.appointment.deleteMany({
           where: {
             id: {
@@ -371,6 +379,19 @@ export default defineEventHandler(async (event) => {
         }
       }
     }
+
+    if (type === 'ONE' || !seriesId) {
+      await syncAppointmentUpsert(id)
+    } else if (seriesId) {
+      const seriesList = await prisma.appointment.findMany({
+        where: { seriesId },
+        select: { id: true },
+      })
+      for (const appt of seriesList) {
+        await syncAppointmentUpsert(appt.id)
+      }
+    }
+
     // Notify only if the time actually changed (not description/video edits)
     try {
       const timeChanged =

@@ -10,6 +10,7 @@ import {
 } from '../../utils/mail'
 import { formatStoredUserNameInitials } from '../../utils/name'
 import { createStaffAppointment } from '../../utils/create-staff-appointment'
+import { syncAppointmentUpsert, syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { notifyUser, resolveAppointmentRecipients, emailUsers } from '../../utils/notifications'
 import { formatClinicTime } from '../../utils/clinic-time'
 
@@ -91,6 +92,10 @@ export default defineEventHandler(async (event) => {
       },
     })
 
+    if (req.createdAppointmentId) {
+      await syncAppointmentDelete(req.createdAppointmentId)
+    }
+
     await sendAppEmail({
       to: req.client.email,
       subject: '[HCH] Session time request update',
@@ -156,6 +161,18 @@ export default defineEventHandler(async (event) => {
     console.error('[schedule-requests] booking notification failed', err)
   }
 
+  await syncAppointmentUpsert(appointment.id)
+
+  await sendAppEmail({
+    to: req.client.email,
+    subject: '[HCH] Session time approved',
+    html: `
+      ${greeting}
+      <p>Your requested session time has been <strong>approved</strong> and added to the calendar.</p>
+      ${rangeHtml}
+      <p>Sign in to the client portal and open <strong>Calendar</strong> to see the confirmed appointment.</p>
+    `,
+  })
   try {
     await sendAppointmentConfirmationEmail({
       to: req.client.email,

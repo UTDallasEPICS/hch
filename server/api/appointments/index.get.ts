@@ -3,6 +3,7 @@ import { defineEventHandler, getHeaders, createError, getQuery } from 'h3'
 import { isAppointmentTableMissingError } from '../../utils/is-appointment-table-error'
 import { assertCanAccessClient } from '../../utils/clinician-access'
 import { prisma } from '../../utils/prisma'
+import { getGoogleCalendarBusyIntervals, intervalsOverlap } from '../../utils/googleCalendarBusy'
 import type { Prisma } from '../../../prisma/generated/client'
 
 const appointmentInclude = {
@@ -11,6 +12,7 @@ const appointmentInclude = {
       name: true,
       client: {
         select: {
+          clinicianUserId: true,
           clinician: {
             select: { name: true, email: true },
           },
@@ -121,6 +123,52 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Compute external Google Calendar conflict flags for staff/clinician views
+  const conflictMap = new Map<string, boolean>()
+  const shouldCheckConflicts = (event.context.isAdmin || event.context.isClinician) && appointments.length > 0
+
+  if (shouldCheckConflicts) {
+    let minStart: Date | null = null
+    let maxEnd: Date | null = null
+    const clinicianIdsToCheck = new Set<string>()
+
+    for (const a of appointments) {
+      const s = new Date(a.startTime)
+      const e = new Date(a.endTime)
+      if (!minStart || s < minStart) minStart = s
+      if (!maxEnd || e > maxEnd) maxEnd = e
+
+      const cId = a.client.client?.clinicianUserId || (event.context.isClinician ? userId : null)
+      if (cId) clinicianIdsToCheck.add(cId)
+    }
+
+    if (minStart && maxEnd && clinicianIdsToCheck.size > 0) {
+      const busyByClinician = new Map<string, Array<{ start: Date; end: Date }>>()
+
+      await Promise.all(
+        Array.from(clinicianIdsToCheck).map(async (cId) => {
+          const result = await getGoogleCalendarBusyIntervals(cId, minStart!, maxEnd!)
+          if (!result.degraded) {
+            busyByClinician.set(cId, result.intervals)
+          }
+        })
+      )
+
+      for (const a of appointments) {
+        const cId = a.client.client?.clinicianUserId || (event.context.isClinician ? userId : null)
+        if (!cId) {
+          conflictMap.set(a.id, false)
+          continue
+        }
+        const intervals = busyByClinician.get(cId) ?? []
+        const aStart = new Date(a.startTime)
+        const aEnd = new Date(a.endTime)
+        const overlaps = intervals.some((b) => intervalsOverlap(aStart, aEnd, b.start, b.end))
+        conflictMap.set(a.id, overlaps)
+      }
+    }
+  }
+
   return appointments.map((a) => ({
     id: a.id,
     clientId: a.clientId,
@@ -139,5 +187,6 @@ export default defineEventHandler(async (event) => {
     attendanceStatus: a.sessionNotes[0]?.attendanceStatus ?? null,
     assignedClinicianName:
       a.client.client?.clinician?.name ?? a.client.client?.clinician?.email ?? null,
+    hasCalendarConflict: conflictMap.get(a.id) ?? false,
   }))
 })
