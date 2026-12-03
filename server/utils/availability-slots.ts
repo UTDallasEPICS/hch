@@ -1,3 +1,4 @@
+import { getGoogleCalendarBusyIntervals } from './googleCalendarBusy'
 import type { PrismaClient } from '../../prisma/generated/client'
 
 type AvailabilitySlotDb = Pick<PrismaClient, 'appointment' | 'availabilitySlot'>
@@ -313,7 +314,8 @@ export async function getAvailableAvailabilitySlotCandidates(
     (latest, slot) => (slot.endTime > latest ? slot.endTime : latest),
     first.endTime
   )
-  const [appointments, existingSlots] = await Promise.all([
+
+  const [appointments, existingSlots, calendarBusy] = await Promise.all([
     db.appointment.findMany({
       where: {
         startTime: { lt: latestEnd },
@@ -322,7 +324,7 @@ export async function getAvailableAvailabilitySlotCandidates(
           { adminId: input.clinicianUserId },
           { client: { client: { clinicianUserId: input.clinicianUserId } } },
         ],
-        NOT: [{ status: { in: ['CANCELLED', 'CANCELED'] } }],
+        status: { notIn: ['CANCELLED', 'CANCELED'] as any },
       },
       select: { startTime: true, endTime: true },
     }),
@@ -335,7 +337,10 @@ export async function getAvailableAvailabilitySlotCandidates(
       },
       select: { startTime: true, endTime: true },
     }),
+    getGoogleCalendarBusyIntervals(input.clinicianUserId, earliestStart, latestEnd),
   ])
+
+  const busyIntervals = calendarBusy.degraded ? [] : calendarBusy.intervals
 
   const availableSlots = candidates.filter(
     (slot) =>
@@ -344,6 +349,9 @@ export async function getAvailableAvailabilitySlotCandidates(
       ) &&
       !existingSlots.some((existing) =>
         overlaps(slot.startTime, slot.endTime, existing.startTime, existing.endTime)
+      ) &&
+      !busyIntervals.some((busy) =>
+        overlaps(slot.startTime, slot.endTime, busy.start, busy.end)
       )
   )
 

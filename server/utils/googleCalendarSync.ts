@@ -8,7 +8,7 @@ const GOOGLE_CALENDAR_API = 'https://www.googleapis.com/calendar/v3'
  * Uses `getValidAccessToken` if provided by Database stuff #1, or falls back to
  * querying the database table safely so this module compiles independently.
  */
-async function getActiveCalendarAuth(
+export async function getActiveCalendarAuth(
   userId: string
 ): Promise<{ accessToken: string; calendarId: string } | null> {
   const db = prisma as any
