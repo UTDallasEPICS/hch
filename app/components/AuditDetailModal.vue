@@ -61,6 +61,7 @@
     const map: Record<string, string> = {
       ABSENCE: 'Absence Update',
       TREATMENT_PLAN: 'Treatment Plan Change',
+      DIAGNOSIS: 'Diagnosis Change',
     }
     return map[type] || type
   }
@@ -276,6 +277,9 @@
               alt="Admin Signature"
               class="max-h-28 max-w-full"
             />
+            <p v-else-if="audit.entityType === 'DIAGNOSIS'" class="text-sm text-gray-400">
+              No signature (recorded automatically)
+            </p>
             <p v-else class="text-sm text-gray-400">Unable to load signature</p>
           </div>
         </div>
