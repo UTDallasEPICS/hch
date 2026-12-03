@@ -6,8 +6,9 @@ import { createError } from 'h3'
 export const SHORT_TEXT_MAX_LENGTH = 200
 export const LONG_TEXT_MAX_LENGTH = 2000
 
-// proofPath / proofName are left out on purpose: proof uploads are handled
-// separately (#225) and the stored path should never reach the browser.
+// proofName (the original filename) is shown so the UI knows a proof file
+// exists (#225). proofPath is left out on purpose: the stored file name should
+// never reach the browser; downloads go through medication-history/[id]/proof.
 export const medicationHistorySelect = {
   id: true,
   name: true,
@@ -17,6 +18,7 @@ export const medicationHistorySelect = {
   startDate: true,
   endDate: true,
   notes: true,
+  proofName: true,
   createdAt: true,
   updatedAt: true,
 } as const
