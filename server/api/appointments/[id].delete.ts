@@ -3,10 +3,12 @@ import { assertStaffCanAccessClient } from '../../utils/clinician-access'
 import { prisma } from '../../utils/prisma'
 import { syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
+import { emailUsers, notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { formatClinicTime } from '../../utils/clinic-time'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
-  const { type, startTime, seriesId } = await readBody(event)
+  const { type, startTime } = await readBody(event)
 
   if (!id) {
     throw createError({
@@ -22,6 +24,7 @@ export default defineEventHandler(async (event) => {
     select: {
       clientId: true,
       seriesId: true,
+      startTime: true,
     },
   })
 
@@ -34,12 +37,23 @@ export default defineEventHandler(async (event) => {
 
   await assertStaffCanAccessClient(event, existing.clientId)
 
+  // Scope series deletes to the series of the appointment we just authorized.
+  // Never trust a seriesId from the body: it could belong to another client.
+  const seriesId = existing.seriesId
+
+  let deletedCount = 0
+
+  // ONE event only
   if (type === 'ONE' || !seriesId) {
     await syncAppointmentDelete(id)
     await prisma.appointment.delete({
       where: { id },
     })
-  } else if (type === 'ALL') {
+    deletedCount = 1
+  }
+
+  // entire series
+  else if (type === 'ALL') {
     const toDelete = await prisma.appointment.findMany({
       where: { seriesId },
       select: { id: true },
@@ -47,10 +61,14 @@ export default defineEventHandler(async (event) => {
     for (const appt of toDelete) {
       await syncAppointmentDelete(appt.id)
     }
-    await prisma.appointment.deleteMany({
+    const result = await prisma.appointment.deleteMany({
       where: { seriesId },
     })
-  } else if (type === 'FUTURE') {
+    deletedCount = result.count
+  }
+
+  // this and future
+  else if (type === 'FUTURE') {
     const toDelete = await prisma.appointment.findMany({
       where: {
         seriesId,
@@ -63,7 +81,7 @@ export default defineEventHandler(async (event) => {
     for (const appt of toDelete) {
       await syncAppointmentDelete(appt.id)
     }
-    await prisma.appointment.deleteMany({
+    const result = await prisma.appointment.deleteMany({
       where: {
         seriesId,
         startTime: {
@@ -71,6 +89,37 @@ export default defineEventHandler(async (event) => {
         },
       },
     })
+    deletedCount = result.count
+  }
+
+  // Notify after the delete succeeds. No appointmentId: the row no longer exists.
+  try {
+    if (deletedCount > 0) {
+      const when = formatClinicTime(existing.startTime)
+      const isSeries = deletedCount > 1
+
+      const title = isSeries ? 'Recurring sessions cancelled' : 'Session cancelled'
+      const message = isSeries
+        ? `${deletedCount} sessions in a recurring series were cancelled.`
+        : `The session on ${when} was cancelled.`
+
+      const recipients = await resolveAppointmentRecipients(existing.clientId)
+      for (const userId of recipients) {
+        await notifyUser({
+          userId,
+          type: 'APPOINTMENT_CANCELLED',
+          title,
+          message,
+        })
+      }
+      await emailUsers(recipients, {
+        subject: title,
+        intro: message,
+        closing: 'Sign in to the portal and open Calendar for details.',
+      })
+    }
+  } catch (err) {
+    console.error('[appointments] cancel notification failed', err)
   }
 
   return { success: true }
