@@ -122,6 +122,7 @@ export default defineEventHandler(async (event) => {
       tokenExpiresAt: new Date(Date.now() + tokenResponse.expires_in * 1000),
       scopes: grantedScopes.join(' '),
       status: 'ACTIVE',
+      backfillPending: true,
     },
     update: {
       calendarId: 'primary',
@@ -131,7 +132,9 @@ export default defineEventHandler(async (event) => {
       scopes: grantedScopes.join(' '),
       status: 'ACTIVE',
       lastSyncedAt: null,
+      backfillPending: true,
     },
+    select: { id: true },
   })
 
   settingsUrl.searchParams.set('calendar', 'connected')

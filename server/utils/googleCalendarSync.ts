@@ -1,44 +1,39 @@
 import { prisma } from './prisma'
+import { getValidAccessToken, CalendarAuthError } from './google-calendar'
 
 const APP_SOURCE = 'hope-cope-heal'
 const GOOGLE_CALENDAR_API = 'https://www.googleapis.com/calendar/v3'
 
+export interface AppointmentSyncOptions {
+  userId?: string
+  propagateErrors?: boolean
+}
+
 /**
  * Resolves an ACTIVE Google Calendar connection and valid access token for a user.
- * Uses `getValidAccessToken` if provided by Database stuff #1, or falls back to
- * querying the database table safely so this module compiles independently.
  */
 export async function getActiveCalendarAuth(
   userId: string
 ): Promise<{ accessToken: string; calendarId: string } | null> {
-  const db = prisma as any
-
-  // Look up active connection on whichever model name Database stuff #1 defines
-  const connectionModel =
-    db.calendarConnection ?? db.googleCalendarConnection ?? db.userCalendarConnection
-
-  if (connectionModel?.findFirst) {
-    const conn = await connectionModel.findFirst({
-      where: {
+  const connection = await prisma.calendarConnection.findUnique({
+    where: {
+      userId_provider: {
         userId,
-        status: 'ACTIVE',
+        provider: 'GOOGLE',
       },
-    })
-    if (!conn) return null
+    },
+    select: {
+      status: true,
+      calendarId: true,
+    },
+  })
 
-    // Use Database stuff #1 helper if available on global/module scope
-    const helper = (globalThis as any).getValidAccessToken
-    if (typeof helper === 'function') {
-      const accessToken = await helper(userId)
-      return { accessToken, calendarId: conn.calendarId || 'primary' }
-    }
-
-    if (conn.accessToken) {
-      return { accessToken: conn.accessToken, calendarId: conn.calendarId || 'primary' }
-    }
+  if (!connection || connection.status !== 'ACTIVE') {
+    return null
   }
 
-  return null
+  const accessToken = await getValidAccessToken(userId)
+  return { accessToken, calendarId: connection.calendarId || 'primary' }
 }
 
 function buildSanitizedEventPayload(appointment: {
@@ -46,10 +41,10 @@ function buildSanitizedEventPayload(appointment: {
   startTime: Date
   endTime: Date
   videoJoinUrl: string | null
-  availabilitySlot?: { location: string; videoUrl: string | null } | null
+  availabilitySlot?: { location: string } | null
 }) {
   const location = appointment.availabilitySlot?.location || undefined
-  const videoUrl = appointment.videoJoinUrl || appointment.availabilitySlot?.videoUrl || undefined
+  const videoUrl = appointment.videoJoinUrl || undefined
 
   return {
     summary: 'Appointment',
@@ -82,13 +77,16 @@ function buildSanitizedEventPayload(appointment: {
  * Mirrors an appointment onto each connected participant's Google Calendar.
  * Never throws—records FAILED with lastError and moves on.
  */
-export async function syncAppointmentUpsert(appointmentId: string): Promise<void> {
+export async function syncAppointmentUpsert(
+  appointmentId: string,
+  options: AppointmentSyncOptions = {}
+): Promise<void> {
   try {
     const appointment = await prisma.appointment.findUnique({
       where: { id: appointmentId },
       include: {
         availabilitySlot: {
-          select: { location: true, videoUrl: true },
+          select: { location: true },
         },
       },
     })
@@ -100,11 +98,13 @@ export async function syncAppointmentUpsert(appointmentId: string): Promise<void
       appointment.status === 'CANCELED' ||
       appointment.status === 'DENIED'
     ) {
-      await syncAppointmentDelete(appointmentId)
+      await syncAppointmentDelete(appointmentId, options)
       return
     }
 
-    const participantIds = Array.from(new Set([appointment.clientId, appointment.adminId]))
+    const participantIds = Array.from(new Set([appointment.clientId, appointment.adminId])).filter(
+      (userId) => !options.userId || userId === options.userId
+    )
     const payload = buildSanitizedEventPayload(appointment)
 
     for (const userId of participantIds) {
@@ -155,8 +155,19 @@ export async function syncAppointmentUpsert(appointmentId: string): Promise<void
           data: {
             externalEventId: googleEvent.id,
             status: 'SYNCED',
+            attempts: 0,
             lastError: null,
           },
+        })
+        await prisma.calendarConnection.update({
+          where: {
+            userId_provider: {
+              userId,
+              provider: 'GOOGLE',
+            },
+          },
+          data: { lastSyncedAt: new Date() },
+          select: { id: true },
         })
       } catch (err: any) {
         await prisma.appointmentCalendarEvent.update({
@@ -169,6 +180,9 @@ export async function syncAppointmentUpsert(appointmentId: string): Promise<void
       }
     }
   } catch (outerErr) {
+    if (options.propagateErrors && outerErr instanceof CalendarAuthError) {
+      throw outerErr
+    }
     console.error('[GoogleCalendarSync] Upsert failed unexpectedly:', outerErr)
   }
 }
@@ -178,10 +192,22 @@ export async function syncAppointmentUpsert(appointmentId: string): Promise<void
  * Removes the synced event from each connected participant's Google Calendar.
  * Must be called BEFORE `prisma.appointment.delete()` if hard-deleting the row.
  */
-export async function syncAppointmentDelete(appointmentId: string): Promise<void> {
+export async function syncAppointmentDelete(
+  appointmentId: string,
+  options: AppointmentSyncOptions = {}
+): Promise<void> {
   try {
     const syncRecords = await prisma.appointmentCalendarEvent.findMany({
-      where: { appointmentId },
+      where: {
+        appointmentId,
+        ...(options.userId ? { userId: options.userId } : {}),
+      },
+      select: {
+        id: true,
+        userId: true,
+        calendarId: true,
+        externalEventId: true,
+      },
     })
 
     for (const record of syncRecords) {
@@ -210,6 +236,16 @@ export async function syncAppointmentDelete(appointmentId: string): Promise<void
         await prisma.appointmentCalendarEvent.delete({
           where: { id: record.id },
         })
+        await prisma.calendarConnection.update({
+          where: {
+            userId_provider: {
+              userId: record.userId,
+              provider: 'GOOGLE',
+            },
+          },
+          data: { lastSyncedAt: new Date() },
+          select: { id: true },
+        })
       } catch (err: any) {
         await prisma.appointmentCalendarEvent.update({
           where: { id: record.id },
@@ -219,9 +255,15 @@ export async function syncAppointmentDelete(appointmentId: string): Promise<void
             lastError: err?.message || 'Failed to delete Google Calendar event',
           },
         })
+        if (options.propagateErrors) {
+          throw err
+        }
       }
     }
   } catch (outerErr) {
+    if (options.propagateErrors) {
+      throw outerErr
+    }
     console.error('[GoogleCalendarSync] Delete failed unexpectedly:', outerErr)
   }
 }

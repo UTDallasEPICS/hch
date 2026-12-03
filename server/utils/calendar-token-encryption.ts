@@ -26,11 +26,9 @@ export function encryptToken(plain: string): string {
   const ciphertext = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
   const authTag = cipher.getAuthTag()
 
-  return [
-    iv.toString('base64'),
-    authTag.toString('base64'),
-    ciphertext.toString('base64'),
-  ].join(':')
+  return [iv.toString('base64'), authTag.toString('base64'), ciphertext.toString('base64')].join(
+    ':'
+  )
 }
 
 export function decryptToken(stored: string): string {
@@ -39,10 +37,15 @@ export function decryptToken(stored: string): string {
     throw new Error('Malformed encrypted calendar token')
   }
 
+  const [encodedIv, encodedAuthTag, encodedCiphertext] = parts
+  if (!encodedIv || !encodedAuthTag || !encodedCiphertext) {
+    throw new Error('Malformed encrypted calendar token')
+  }
+
   try {
-    const iv = Buffer.from(parts[0], 'base64')
-    const authTag = Buffer.from(parts[1], 'base64')
-    const ciphertext = Buffer.from(parts[2], 'base64')
+    const iv = Buffer.from(encodedIv, 'base64')
+    const authTag = Buffer.from(encodedAuthTag, 'base64')
+    const ciphertext = Buffer.from(encodedCiphertext, 'base64')
     if (iv.length !== IV_LENGTH || authTag.length !== 16 || ciphertext.length === 0) {
       throw new Error('Malformed encrypted calendar token')
     }

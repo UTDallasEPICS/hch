@@ -27,6 +27,12 @@ export default defineNuxtConfig({
 
   srcDir: 'app',
   nitro: {
+    experimental: {
+      tasks: true,
+    },
+    scheduledTasks: {
+      '*/5 * * * *': ['google-calendar-sync'],
+    },
     // Allow larger payloads for justification flows (reasoning + signature + optional PDF/Word)
     bodyLimit: '15mb',
     // NOTE: do NOT statically serve the `uploads/` directory. It holds audit

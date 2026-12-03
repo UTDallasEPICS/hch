@@ -137,11 +137,9 @@ async function refreshAccessToken(userId: string, encryptedRefreshToken: string)
         data: {
           status: 'NEEDS_RECONNECT',
         },
+        select: { id: true },
       })
-      throw new CalendarAuthError(
-        'NEEDS_RECONNECT',
-        'Google Calendar needs to be reconnected'
-      )
+      throw new CalendarAuthError('NEEDS_RECONNECT', 'Google Calendar needs to be reconnected')
     }
     throw new CalendarProviderError('Google rejected the calendar token refresh')
   }
@@ -159,12 +157,11 @@ async function refreshAccessToken(userId: string, encryptedRefreshToken: string)
     },
     data: {
       accessToken: encryptToken(payload.access_token),
-      refreshToken: payload.refresh_token
-        ? encryptToken(payload.refresh_token)
-        : undefined,
+      refreshToken: payload.refresh_token ? encryptToken(payload.refresh_token) : undefined,
       tokenExpiresAt,
       status: 'ACTIVE',
     },
+    select: { id: true },
   })
 
   return payload.access_token

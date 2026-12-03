@@ -6,10 +6,30 @@
     role?: string | null
   }
 
+  type CalendarConnectionStatus = {
+    status: 'ACTIVE' | 'NEEDS_RECONNECT' | 'DISCONNECTED' | null
+  }
+
   const route = useRoute()
   const colorMode = useColorMode()
   const { data: session } = await authClient.useSession(useFetch)
   const sessionUser = computed(() => (session.value?.user as SessionUser | null) ?? null)
+  const {
+    data: calendarConnectionStatus,
+    refresh: refreshCalendarConnectionStatus,
+    clear: clearCalendarConnectionStatus,
+  } = await useAsyncData<CalendarConnectionStatus | null>(
+    'app-calendar-connection-status',
+    async () => {
+      if (!sessionUser.value?.id) {
+        return null
+      }
+      return await $fetch<CalendarConnectionStatus>('/api/calendar/google/status')
+    },
+    {
+      default: () => null,
+    }
+  )
 
   const {
     data: adminData,
@@ -47,6 +67,18 @@
     { immediate: true }
   )
 
+  watch(
+    () => sessionUser.value?.id,
+    (userId) => {
+      if (!userId) {
+        clearCalendarConnectionStatus()
+        return
+      }
+      refreshCalendarConnectionStatus()
+    },
+    { immediate: false }
+  )
+
   const isAdmin = computed(() => adminData.value?.isAdmin ?? inferredIsAdmin.value)
   const isStaff = computed(() => adminData.value?.isStaff ?? inferredIsStaff.value)
 
@@ -56,7 +88,9 @@
     () => route.path === '/clients' || route.path.startsWith('/clients/')
   )
   const isCalendarPage = computed(() => route.path === '/calendar')
-  const isSettingsPage = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
+  const isSettingsPage = computed(
+    () => route.path === '/settings' || route.path.startsWith('/settings/')
+  )
   /** Temporary: notes playground until session notes are wired in the app flow */
   const isNotesTestPage = computed(
     () => route.path === '/notes-test' || route.path.startsWith('/notes-test/')
@@ -71,6 +105,10 @@
     if (route.path !== path) {
       navigateTo(path)
     }
+  }
+
+  function reconnectGoogleCalendar() {
+    window.location.assign('/api/calendar/google/connect')
   }
 
   const isDark = computed({
@@ -221,6 +259,19 @@
           </div>
         </UContainer>
       </header>
+
+      <UContainer v-if="calendarConnectionStatus?.status === 'NEEDS_RECONNECT'" class="mt-4">
+        <UAlert
+          color="warning"
+          variant="subtle"
+          title="Google Calendar needs to be reconnected"
+          description="Reconnect your Google account to resume calendar sync."
+        >
+          <template #actions>
+            <UButton label="Reconnect" size="sm" color="warning" @click="reconnectGoogleCalendar" />
+          </template>
+        </UAlert>
+      </UContainer>
 
       <main class="flex-1">
         <NuxtLayout>
