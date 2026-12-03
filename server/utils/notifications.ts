@@ -84,9 +84,16 @@ export async function emailUsers(
   if (!userIds.length) return
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
-    select: { email: true },
+    select: { id: true, email: true },
   })
+  // One rejected address must not stop the rest (#187).
   for (const u of users) {
-    await sendNotificationEmail({ to: u.email, ...email })
+    try {
+      await sendNotificationEmail({ to: u.email, ...email })
+    } catch (err) {
+      // User id and error code only: the address and the message can identify the client.
+      const code = (err as { code?: unknown })?.code
+      console.error(`[email] failed for user ${u.id}${code ? ` (${String(code)})` : ''}`)
+    }
   }
 }

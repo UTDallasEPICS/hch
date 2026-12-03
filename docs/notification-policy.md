@@ -76,7 +76,8 @@ especially on a shared device. Reminders are not urgent, so holding them is safe
 only 30 minutes before. This is acceptable because the client already
 got the "Session booked" notice when it was booked.
 
-**Status:** decided, not built yet. Tracked in #187 (depends on #123 and #126).
+**Status:** built in #187 (`isClinicQuietHours` in `server/utils/clinic-time.ts`,
+checked at the start of `sendDueReminders`).
 
 ## 5. Channels
 
