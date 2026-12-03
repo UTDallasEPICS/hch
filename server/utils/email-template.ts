@@ -53,7 +53,7 @@ export async function sendNotificationEmail(
 
   if (!isEmailConfigured()) {
     const count = Array.isArray(opts.to) ? opts.to.length : 1
-    console.info(`[email] skipped (SMTP not configured): "${subject}" to ${count} recipient(s)`)
+    console.warn(`[email] skipped (SMTP not configured): "${subject}" to ${count} recipient(s)`)
     return
   }
 
