@@ -21,6 +21,7 @@ model Client {
   plan                 ClientPlan?
   sessionNotesRequests SessionNotesRequest[]
   tags                 ClientTag[] // REQ-F-05 weighted tags for matching
+  diagnoses            ClientDiagnosis[] // REQ-F-03 ICD-10 diagnoses
 
   @@index([status])
   @@index([clinicianUserId])
