@@ -36,6 +36,7 @@
     const map: Record<string, string> = {
       ABSENCE: 'Absence',
       TREATMENT_PLAN: 'Treatment Plan',
+      DIAGNOSIS: 'Diagnosis',
     }
     return map[type] || type
   }
