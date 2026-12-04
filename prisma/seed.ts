@@ -6,6 +6,7 @@ import {
   backfillSessionNotesRequestTemplates,
 } from '../server/utils/declaration-templates'
 import { ensureDefaultTags } from '../server/utils/tag-taxonomy'
+import { ensureIcd10Codes } from './import-icd10'
 
 const connectionString = process.env.DATABASE_URL ?? 'file:./dev.db'
 const adapter = new PrismaBetterSqlite3({ url: connectionString })
@@ -22,6 +23,7 @@ async function main() {
   await ensureDefaultDeclarationTemplates(prisma)
   await backfillSessionNotesRequestTemplates(prisma)
   await ensureDefaultTags(prisma)
+  await ensureIcd10Codes(prisma)
 
   console.log('Seeding finished.')
 }
