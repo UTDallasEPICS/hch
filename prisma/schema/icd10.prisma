@@ -1,0 +1,49 @@
+// ICD-10-CM diagnosis codes and client diagnoses (REQ-F-03).
+// Scope and rules: docs/icd10-policy.md.
+
+// One billable ICD-10-CM code, imported from the CMS "Code Descriptions in
+// Tabular Order" file by prisma/import-icd10.ts. Reference data, not PHI.
+model IcdCode {
+  code        String   @id // with the dot, e.g. "F41.1"
+  searchCode  String   @unique // without the dot, uppercase, e.g. "F411" (prefix search)
+  description String // CMS long description
+  category    String // first 3 characters, e.g. "F41"
+  billable    Boolean  @default(true) // always true today (headers aren't imported), kept for clarity
+  isCommon    Boolean  @default(false) // shown first in the dropdown (server/utils/icd10-common.ts)
+  version     String // last release this code appeared in, e.g. "FY2027"
+  // false once a newer release drops the code. Never deleted, so old
+  // diagnoses still display; inactive codes can't be newly added.
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  diagnoses ClientDiagnosis[]
+
+  @@index([active, isCommon])
+  @@index([category])
+  @@map("icd_code")
+}
+
+// A diagnosis on a client's record. PHI: access goes through
+// assertStaffCanAccessClient, and every change is written to ChangeAudit.
+// Rules enforced in the API (#205): at most one active primary per client,
+// no duplicate active code per client. Removal is a soft delete.
+model ClientDiagnosis {
+  id          String    @id @default(cuid())
+  clientId    String
+  icdCode     String
+  isPrimary   Boolean   @default(false)
+  addedById   String?
+  addedAt     DateTime  @default(now())
+  removedAt   DateTime? // set instead of deleting, so history is kept
+  removedById String?
+
+  client    Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  code      IcdCode @relation(fields: [icdCode], references: [code], onDelete: Restrict)
+  addedBy   User?   @relation("DiagnosesAdded", fields: [addedById], references: [id], onDelete: SetNull)
+  removedBy User?   @relation("DiagnosesRemoved", fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@index([clientId, removedAt])
+  @@index([icdCode])
+  @@map("client_diagnosis")
+}
