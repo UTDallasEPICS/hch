@@ -19,7 +19,9 @@ The log keeps the note status, so the export still shows which sessions an admin
 
 ## 2. Clinician of record
 
-The user who clinician-signed the note (`clinicianSignedById`).
+The user who first clinician-signed the note (`clinicianSignedById` at that first signature).
+It stays fixed after that: if someone else re-signs the note later (for example an admin fixing a typo),
+the hours stay with the original clinician.
 
 Not `Appointment.adminId`: that is whoever booked the session, which can be an admin.
 Not `Client.clinicianUserId`: that changes when a client is reassigned (REQ-F-05).
@@ -54,11 +56,12 @@ A row is added whenever one of those values changes:
 | `CORRECTED` | A signed note is re-signed with a different attendance, or a signed session's time is edited |
 | `UNSIGNED`  | A signed note is saved back to draft (counted minutes 0)                                     |
 | `APPROVED`  | An admin counter-signs                                                                       |
-| `BACKFILL`  | One row per note that is already signed when this ships (#215)                               |
+| `BACKFILL`  | One row per note that is already signed by a known clinician when this ships (#215)          |
 
 - A correction is a new row that points at the previous one (`supersedesId`). A session's current state is its latest row,
   so corrections are never counted twice.
-- Drafts never write rows. Editing only the note text writes nothing.
+- Drafts never write rows. Editing only the text of a `CLINICIAN_SIGNED` note writes nothing.
+  Editing a `FULLY_APPROVED` note resets it to `CLINICIAN_SIGNED` (#88), which writes a `CORRECTED` row.
 - Deleting an appointment or a client doesn't touch the log.
 
 ### Immutable
@@ -88,3 +91,5 @@ Clinicians can export their own log because credentialing is for them, and it on
 
 - Count hours at clinician signature (current rule), or only after admin approval?
 - Should late cancels count toward credentialing hours? Currently they don't.
+- Notes signed through the old single-signature flow have no `clinicianSignedById`, so the backfill reports them
+  as unresolved and can't log them. Should they be attributed some other way?
