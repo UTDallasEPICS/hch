@@ -9,6 +9,7 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "prisma:reset": "prisma migrate reset -f && prisma db seed",
+    "icd10:import": "tsx prisma/import-icd10.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
