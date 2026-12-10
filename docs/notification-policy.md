@@ -76,7 +76,8 @@ especially on a shared device. Reminders are not urgent, so holding them is safe
 only 30 minutes before. This is acceptable because the client already
 got the "Session booked" notice when it was booked.
 
-**Status:** decided, not built yet. Tracked in #187 (depends on #123 and #126).
+**Status:** built in #187 (`isClinicQuietHours` in `server/utils/clinic-time.ts`,
+checked at the start of `sendDueReminders`).
 
 ## 5. Channels
 
@@ -98,6 +99,3 @@ Every appointment notification is sent on **both** channels:
 
 - **"View" opens the calendar, not the specific appointment.** The calendar has
   no way to jump to a single appointment yet.
-- **One failed email can stop the rest.** Emails are sent one at a time, so if one
-  recipient's address is rejected, recipients after it don't get the email
-  for that notification (in-app notifications are unaffected).

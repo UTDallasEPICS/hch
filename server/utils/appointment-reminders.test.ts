@@ -106,6 +106,44 @@ describe('sendDueReminders', () => {
     expect(notify.mock.calls.map((c) => c[0].appointmentId)).toEqual(['s1', 's1', 's2', 's2'])
   })
 
+  describe('quiet hours (11 PM to 6 AM clinic time)', () => {
+    // October 2026 is CDT (UTC-5), so clinic wall time = UTC - 5h.
+    it.each([
+      ['10:59 PM', '2026-10-16T03:59:00Z', 1],
+      ['11:00 PM', '2026-10-16T04:00:00Z', 0],
+      ['5:59 AM', '2026-10-16T10:59:00Z', 0],
+      ['6:00 AM', '2026-10-16T11:00:00Z', 1],
+    ])('at %s sends %i', async (_label, iso, expected) => {
+      const now = new Date(iso)
+      findMany.mockResolvedValue([
+        { id: 'a1', clientId: 'client-1', startTime: new Date(now.getTime() + 3 * 3600_000) },
+      ])
+
+      const sent = await sendDueReminders(now)
+
+      expect(sent).toBe(expected)
+      if (expected === 0) {
+        // Held, not dropped: nothing is claimed, so the 6 AM check still finds it.
+        expect(findMany).not.toHaveBeenCalled()
+        expect(updateMany).not.toHaveBeenCalled()
+        expect(notify).not.toHaveBeenCalled()
+        expect(email).not.toHaveBeenCalled()
+      }
+    })
+
+    it('sends a reminder held overnight at the first check after 6 AM', async () => {
+      // Session at 9 AM; its reminder came due at 9 AM the day before, but
+      // say it was booked at 11:30 PM. The 6:00 AM check picks it up.
+      const sixAm = new Date('2026-10-16T11:00:00Z')
+      const nineAm = new Date('2026-10-16T14:00:00Z')
+      findMany.mockResolvedValue([{ id: 'late', clientId: 'client-1', startTime: nineAm }])
+
+      await expect(sendDueReminders(new Date('2026-10-16T04:30:00Z'))).resolves.toBe(0)
+      await expect(sendDueReminders(sixAm)).resolves.toBe(1)
+      expect(notify.mock.calls.every((c) => c[0].appointmentId === 'late')).toBe(true)
+    })
+  })
+
   it('keeps going when one appointment fails, and logs no PHI', async () => {
     findMany.mockResolvedValue([appt('bad', 5), appt('good', 6)])
     recipients.mockRejectedValueOnce(new Error('boom'))
