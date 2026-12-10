@@ -19,9 +19,8 @@ export default defineEventHandler(async (event) => {
     where: { userId: clientUserId },
     select: { id: true },
   })
-  if (!clientRow) {
-    throw createError({ statusCode: 404, statusMessage: 'Client not found' })
-  }
+  // Client rows are created lazily, so no row yet just means no history.
+  if (!clientRow) return []
 
   return prisma.traumaHistory.findMany({
     where: { clientId: clientRow.id },
