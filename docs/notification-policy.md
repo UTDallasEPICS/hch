@@ -91,6 +91,9 @@ Every appointment notification is sent on **both** channels:
 | Reminder    | ✅    | ✅            |
 
 - Emails use the shared template (#124): subject starts with `[HCH]`, and all text is escaped.
+- Appointment emails are worded per role (#191): the client sees their clinician's
+  full name; staff see only the client's initials (e.g. "S.R."). Every email has an
+  "Open Calendar" button linking to `/calendar` and the HCH logo header.
 - If email isn't set up (e.g. local dev with no `EMAIL_USER`/`EMAIL_PASS`),
   emails are skipped and logged; in-app notifications are still saved.
 - If an email fails, the booking/change itself still succeeds. Notifications never block the action.
