@@ -94,13 +94,15 @@ export async function emailUsers(
     where: { id: { in: userIds } },
     select: { id: true, email: true, name: true, role: true },
   })
+  // One rejected address must not stop the rest (#187).
   for (const u of users) {
     const message = typeof email === 'function' ? email(u) : email
     try {
       await sendNotificationEmail({ to: u.email, ...message })
     } catch (err) {
-      // Log the user id only, never the email address
-      console.error(`[email] failed for user ${u.id}`, err)
+      // User id and error code only: the address and the message can identify the client.
+      const code = (err as { code?: unknown })?.code
+      console.error(`[email] failed for user ${u.id}${code ? ` (${String(code)})` : ''}`)
     }
   }
 }
