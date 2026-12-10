@@ -31,7 +31,7 @@ beforeAll(async () => {
   await signAndLog(one.note.id, dana)
   await signAndLog(one.note.id, dana, { attendanceStatus: 'no-show' })
 
-  // Session 2: Dana signs it, then Jordan re-signs it. It now counts for Jordan only.
+  // Session 2: Dana signs it, then Jordan re-signs it. The hours stay with Dana (first signer).
   const two = await seedSession(prisma, { suffix: '2' })
   jordan = two.clinician.id
   await signAndLog(two.note.id, dana)
@@ -52,15 +52,26 @@ describe('loadSessionLogReport', () => {
 
     expect(report.clinician.name).toBe('Dana Lee')
     expect(report.rows).toHaveLength(4)
-    expect(report.rows.filter((r) => r.current)).toHaveLength(2)
-    // Only session 3 counts: session 1 became a no-show, session 2 moved to Jordan.
-    expect(report.totals).toEqual({ countedHours: 1, countedMinutes: 60, countedSessions: 1 })
+    expect(report.rows.filter((r) => r.current)).toHaveLength(3)
+    // Sessions 2 and 3 count: session 1 became a no-show.
+    expect(report.totals).toEqual({ countedHours: 2, countedMinutes: 120, countedSessions: 2 })
   })
 
-  it("does not count a row that another clinician's re-sign replaced", async () => {
+  it('does not move hours to another clinician who re-signs', async () => {
     const report = await loadSessionLogReport(prisma, jordan, parseClinicDateRange({}))
-    expect(report.rows).toHaveLength(1)
-    expect(report.totals.countedSessions).toBe(1)
+    expect(report.rows).toHaveLength(0)
+    expect(report.totals.countedSessions).toBe(0)
+  })
+
+  it('still shows the log after the clinician is changed to a client', async () => {
+    await prisma.user.update({ where: { id: dana }, data: { role: 'CLIENT' } })
+    try {
+      const report = await loadSessionLogReport(prisma, dana, parseClinicDateRange({}))
+      expect(report.clinician.name).toBe('Dana Lee')
+      expect(report.totals.countedSessions).toBe(2)
+    } finally {
+      await prisma.user.update({ where: { id: dana }, data: { role: 'CLINICIAN' } })
+    }
   })
 
   it('filters by session date in clinic time', async () => {
@@ -88,7 +99,7 @@ describe('buildSessionLogCsv', () => {
     const csv = buildSessionLogCsv(report, meta)
     const lines = csv.trim().split('\r\n')
 
-    expect(lines).toContain('Total counted hours,1')
+    expect(lines).toContain('Total counted hours,2')
     expect(lines).toContain('Exported at,2026-11-19 14:05 (clinic time)')
     const header = lines.indexOf(
       'Date,Start,End,Scheduled minutes,Counted minutes,Attendance,Note status,Event,Current,Entry ID,Supersedes ID'
@@ -96,7 +107,7 @@ describe('buildSessionLogCsv', () => {
     const table = lines.slice(header + 1).map((line) => line.split(','))
     expect(table).toHaveLength(4)
     const counted = table.filter((cells) => cells[8] === 'yes').map((cells) => Number(cells[4]))
-    expect(counted.reduce((a, b) => a + b, 0)).toBe(60)
+    expect(counted.reduce((a, b) => a + b, 0)).toBe(120)
     expect(table[0]?.slice(0, 3)).toEqual(['2026-11-02', '09:00', '10:00'])
 
     expect(csv).not.toMatch(/client-|sam|rivera|Sam_Rivera/i)
