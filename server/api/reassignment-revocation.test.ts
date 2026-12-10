@@ -42,6 +42,15 @@ vi.mock('../utils/prisma', () => ({
         Object.assign(db.client, data)
         return { ...db.client }
       }),
+      updateMany: vi.fn(
+        async ({ where, data }: { where: Partial<ClientRow>; data: Partial<ClientRow> }) => {
+          const matches = Object.entries(where).every(
+            ([k, v]) => k === 'id' || db.client[k as keyof ClientRow] === v
+          )
+          if (matches) Object.assign(db.client, data)
+          return { count: matches ? 1 : 0 }
+        }
+      ),
       create: vi.fn(),
     },
     user: {
