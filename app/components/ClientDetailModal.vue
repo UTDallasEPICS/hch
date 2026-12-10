@@ -551,6 +551,9 @@
           </p>
         </section>
 
+        <!-- ICD-10 diagnoses (REQ-F-03), staff only -->
+        <ClientDiagnosesSection v-if="roleData?.isStaff && clientId" :client-id="clientId" />
+
         <!-- Permissions -->
         <section>
           <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold">

@@ -74,7 +74,10 @@ There's no limit on secondary diagnoses.
 Diagnoses are **never deleted**. Removing one sets `removedAt` and `removedById`,
 so the history of what was diagnosed and when is kept. The same code can be added again later.
 
-Every add, remove and primary change is written to `ChangeAudit` (entity type `DIAGNOSIS`).
+Every add, remove and primary change is written to `ChangeAudit` (entity type `DIAGNOSIS`),
+in the same transaction as the change. Unlike treatment plan and absence changes, no signature
+is collected for diagnoses (it would be needed on every add/remove), so these entries have an
+empty `signatureData` and the audit page shows "No signature (recorded automatically)".
 
 ## 7. Common codes
 
