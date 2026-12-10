@@ -402,8 +402,11 @@ export default defineEventHandler(async (event) => {
       reason: 'Appointment time changed',
     })
 
-    // Google Calendar: push the edited appointment, or the whole series for series edits.
-    for (const apptId of type === 'ONE' || !seriesId ? [id] : seriesIdsAfter) {
+    // Google Calendar: push the edited appointment, or the whole series for series edits
+    // (including rows detached by recurrence NONE; deleted ones are skipped by the upsert).
+    const toSync =
+      type === 'ONE' || !seriesId ? [id] : [...new Set([id, ...seriesIdsBefore, ...seriesIdsAfter])]
+    for (const apptId of toSync) {
       await syncAppointmentUpsert(apptId)
     }
 
