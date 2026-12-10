@@ -5,7 +5,8 @@ import { normalizeVideoJoinUrl, parseVideoProviderInput } from '../../utils/vide
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import type { VideoConferenceProvider } from '../../../prisma/generated/enums'
 import { MAX_RECURRING_OCCURRENCES } from '../../utils/appointment-constants'
-import { emailUsers, notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { sendAppointmentEmails } from '~~/server/utils/appointment-emails'
 import { addClinicTime, clinicDateTime, formatClinicTime } from '../../utils/clinic-time'
 import { recordSessionLogForAppointments } from '../../utils/session-log'
 
@@ -144,6 +145,12 @@ export default defineEventHandler(async (event) => {
     // Scope series edits to the series of the appointment we just authorized.
     // Never trust a seriesId from the body: it could belong to another client.
     const seriesId = existing.seriesId
+    // REQ-F-11: remember the series before edits, since recurrence NONE detaches it (seriesId: null).
+    const seriesIdsBefore = seriesId
+      ? (await prisma.appointment.findMany({ where: { seriesId }, select: { id: true } })).map(
+          (a) => a.id
+        )
+      : []
 
     const parsedProvider =
       videoProvider !== undefined
@@ -373,21 +380,19 @@ export default defineEventHandler(async (event) => {
       }
     }
     // REQ-F-11: moving a session whose note is already signed corrects the logged hours.
-    // Re-checking the whole series is safe: notes whose logged times match write nothing.
-    if (
-      existing.startTime.getTime() !== startTimeDate.getTime() ||
-      existing.endTime.getTime() !== endTimeDate.getTime()
-    ) {
-      const moved = await prisma.appointment.findMany({
-        where: seriesId ? { OR: [{ id }, { seriesId }] } : { id },
-        select: { id: true },
-      })
-      await recordSessionLogForAppointments(prisma, {
-        appointmentIds: moved.map((a) => a.id),
-        recordedById: user.id,
-        reason: 'Appointment time changed',
-      })
-    }
+    // Always re-check the selected appointment and its whole series (before and after the edit):
+    // ALL/FUTURE edits can move siblings even when the selected time is unchanged.
+    // Notes whose logged times still match write nothing.
+    const seriesIdsAfter = seriesId
+      ? (await prisma.appointment.findMany({ where: { seriesId }, select: { id: true } })).map(
+          (a) => a.id
+        )
+      : []
+    await recordSessionLogForAppointments(prisma, {
+      appointmentIds: [...new Set([id, ...seriesIdsBefore, ...seriesIdsAfter])],
+      recordedById: user.id,
+      reason: 'Appointment time changed',
+    })
 
     // Notify only if the time actually changed (not description/video edits)
     try {
@@ -414,10 +419,12 @@ export default defineEventHandler(async (event) => {
             appointmentId: id,
           })
         }
-        await emailUsers(recipients, {
-          subject: title,
-          intro: message,
-          closing: 'Sign in to the portal and open Calendar for details.',
+        await sendAppointmentEmails(recipients, {
+          kind: 'RESCHEDULED',
+          clientUserId: existing.clientId,
+          when: fmt(startTimeDate),
+          previousWhen: fmt(existing.startTime),
+          series: isSeriesEdit,
         })
       }
     } catch (err) {

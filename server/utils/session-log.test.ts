@@ -179,6 +179,27 @@ describe('recordSessionLog on a real database', () => {
     })
   })
 
+  it('keeps the hours with the first signer when an admin re-signs', async () => {
+    await sign()
+    await log()
+    const admin = await prisma.user.create({
+      data: { id: `admin-${n}`, name: 'ada||admin', email: `ada${n}@example.test`, role: 'ADMIN' },
+    })
+    await prisma.sessionNote.update({
+      where: { id: seeded.note.id },
+      data: { clinicianSignedById: admin.id, attendanceStatus: 'no-show' },
+    })
+    await recordSessionLog(prisma, { sessionNoteId: seeded.note.id, recordedById: admin.id })
+
+    const [, second] = await rows()
+    expect(second).toMatchObject({
+      event: 'CORRECTED',
+      clinicianUserId: seeded.clinician.id,
+      clinicianName: 'Dana Lee',
+      recordedById: admin.id,
+    })
+  })
+
   it('writes nothing when the note is saved again with no change', async () => {
     await sign()
     await log()
