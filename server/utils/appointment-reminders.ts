@@ -1,5 +1,5 @@
 import { prisma } from './prisma'
-import { formatClinicTime } from './clinic-time'
+import { formatClinicTime, isClinicQuietHours } from './clinic-time'
 import { emailUsers, notifyUser, resolveAppointmentRecipients } from './notifications'
 
 /** How long before the session the reminder goes out (#118 suggests 24h). */
@@ -10,8 +10,15 @@ export const REMINDER_LEAD_MS = 24 * 60 * 60 * 1000
  * been reminded yet. Safe to call over and over: each appointment is
  * "claimed" by setting remindedAt before anything is sent.
  * Returns how many appointments were reminded.
+ *
+ * Quiet hours (#187): between 11 PM and 6 AM clinic time nothing is sent or
+ * claimed, so anything that came due overnight goes out at the first check
+ * after 6 AM. A session that starts before that check is past the window by
+ * then and gets no reminder; the client already had the "booked" notice.
  */
 export async function sendDueReminders(now: Date = new Date()): Promise<number> {
+  if (isClinicQuietHours(now)) return 0
+
   const windowEnd = new Date(now.getTime() + REMINDER_LEAD_MS)
 
   const due = await prisma.appointment.findMany({
@@ -60,5 +67,3 @@ export async function sendDueReminders(now: Date = new Date()): Promise<number> 
 
   return sent
 }
-
-
