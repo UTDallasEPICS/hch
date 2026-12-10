@@ -142,12 +142,15 @@ export async function recordSessionLog(
       : null
   if (!session) return { written: false, skipped: 'NO_SESSION_TIME' }
 
-  const clinicianUserId = note.clinicianSignedById ?? previous?.clinicianUserId
+  // Clinician of record is fixed at the first signature (docs/session-log-metrics.md §2):
+  // a later re-sign by someone else (e.g. an admin fixing a typo) must not move the hours.
+  const clinicianUserId = previous?.clinicianUserId ?? note.clinicianSignedById
   if (!clinicianUserId) return { written: false, skipped: 'NO_SIGNER' }
-  const clinicianName =
-    note.clinicianSignedById && note.clinicianSigner
+  const clinicianName = previous
+    ? previous.clinicianName
+    : note.clinicianSigner
       ? formatStoredUserNameForDisplay(note.clinicianSigner.name) || note.clinicianSigner.email
-      : (previous?.clinicianName ?? '')
+      : ''
 
   const durationMinutes = minutesBetween(session.sessionStart, session.sessionEnd)
   const base = {
