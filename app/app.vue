@@ -61,6 +61,11 @@
     () => route.path === '/notes-test' || route.path.startsWith('/notes-test/')
   )
   const isStaffPage = computed(() => route.path === '/staff' || route.path.startsWith('/staff/'))
+  const isAvailabilityPage = computed(() => route.path.startsWith('/availability'))
+  const isSessionLogPage = computed(() => route.path === '/session-log')
+  const isMessagesPage = computed(
+    () => route.path === '/messages' || route.path.startsWith('/messages/')
+  )
 
   function goTo(path: string) {
     if (route.path !== path) {
@@ -171,6 +176,30 @@
                   class="shrink-0"
                   :variant="isNotesTestPage ? 'solid' : 'soft'"
                   @click="goTo('/notes-test')"
+                />
+                <UButton
+                  v-if="isStaff"
+                  label="Availability"
+                  color="primary"
+                  class="shrink-0"
+                  :variant="isAvailabilityPage ? 'solid' : 'soft'"
+                  @click="goTo('/availability')"
+                />
+                <UButton
+                  v-if="isStaff"
+                  label="Session log"
+                  color="primary"
+                  class="shrink-0"
+                  :variant="isSessionLogPage ? 'solid' : 'soft'"
+                  @click="goTo('/session-log')"
+                />
+                <UButton
+                  v-if="isAdmin"
+                  label="Messages"
+                  color="primary"
+                  class="shrink-0"
+                  :variant="isMessagesPage ? 'solid' : 'soft'"
+                  @click="goTo('/messages')"
                 />
                 <UButton
                   v-if="isAdmin"
