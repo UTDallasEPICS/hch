@@ -1,6 +1,6 @@
 import type { ClientStatus } from '../../prisma/generated/client'
 import { prisma } from './prisma'
-import { rankCliniciansForClient, type ClinicianMatch } from './clinician-match'
+import { loadScorableClinicians, scoreClinicians, type ClinicianMatch } from './clinician-match'
 
 /**
  * Why a client is in the reassignment queue (REQ-F-05c):
@@ -30,6 +30,9 @@ const RECOMMENDATIONS_PER_CLIENT = 3
  * Every non-archived client who needs a (new) clinician (#181). Archived
  * clients are done with therapy, so they never need one. ACTIVE clients are
  * listed first since they're the ones actually stuck mid-care.
+ *
+ * Client rows are created lazily, so a CLIENT user with no Client row yet is
+ * not listed here; they have no care record to reassign.
  */
 export async function listClientsNeedingReassignment(): Promise<ReassignmentQueueItem[]> {
   const clients = await prisma.client.findMany({
@@ -42,6 +45,7 @@ export async function listClientsNeedingReassignment(): Promise<ReassignmentQueu
       userId: true,
       status: true,
       clinicianUserId: true,
+      tags: { select: { tagId: true, weight: true } },
       user: { select: { name: true, email: true } },
       clinician: { select: { name: true } },
     },
@@ -52,16 +56,17 @@ export async function listClientsNeedingReassignment(): Promise<ReassignmentQueu
     (a, b) => Number(b.status === 'ACTIVE') - Number(a.status === 'ACTIVE')
   )
 
-  return Promise.all(
-    activeFirst.map(async (c) => ({
-      clientId: c.id,
-      clientUserId: c.userId,
-      clientName: c.user.name,
-      clientEmail: c.user.email,
-      status: c.status,
-      reason: c.clinicianUserId ? ('CLINICIAN_LEFT' as const) : ('UNASSIGNED' as const),
-      previousClinicianName: c.clinician?.name ?? null,
-      recommendations: (await rankCliniciansForClient(c.id)).slice(0, RECOMMENDATIONS_PER_CLIENT),
-    }))
-  )
+  // Load clinicians once and score every client in memory (no per-client queries).
+  const clinicians = activeFirst.length ? await loadScorableClinicians() : []
+
+  return activeFirst.map((c) => ({
+    clientId: c.id,
+    clientUserId: c.userId,
+    clientName: c.user.name,
+    clientEmail: c.user.email,
+    status: c.status,
+    reason: c.clinicianUserId ? ('CLINICIAN_LEFT' as const) : ('UNASSIGNED' as const),
+    previousClinicianName: c.clinician?.name ?? null,
+    recommendations: scoreClinicians(c, clinicians).slice(0, RECOMMENDATIONS_PER_CLIENT),
+  }))
 }

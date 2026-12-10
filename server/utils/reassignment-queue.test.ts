@@ -4,15 +4,17 @@ vi.mock('./prisma', () => ({
   prisma: { client: { findMany: vi.fn() } },
 }))
 vi.mock('./clinician-match', () => ({
-  rankCliniciansForClient: vi.fn(),
+  loadScorableClinicians: vi.fn(async () => []),
+  scoreClinicians: vi.fn(),
 }))
 
 import { prisma } from './prisma'
-import { rankCliniciansForClient } from './clinician-match'
+import { loadScorableClinicians, scoreClinicians } from './clinician-match'
 import { listClientsNeedingReassignment } from './reassignment-queue'
 
 const findMany = prisma.client.findMany as unknown as ReturnType<typeof vi.fn>
-const rank = rankCliniciansForClient as unknown as ReturnType<typeof vi.fn>
+const rank = scoreClinicians as unknown as ReturnType<typeof vi.fn>
+const loadClinicians = loadScorableClinicians as unknown as ReturnType<typeof vi.fn>
 
 const match = (id: string, score: number) => ({
   clinicianUserId: id,
@@ -59,12 +61,14 @@ describe('listClientsNeedingReassignment', () => {
         clinician: null,
       },
     ])
-    rank.mockResolvedValue([match('a', 0.9), match('b', 0.5), match('c', 0.2), match('d', 0)])
+    rank.mockReturnValue([match('a', 0.9), match('b', 0.5), match('c', 0.2), match('d', 0)])
 
     const result = await listClientsNeedingReassignment()
 
-    expect(rank).toHaveBeenCalledWith('c1')
-    expect(rank).toHaveBeenCalledWith('c2')
+    // Clinicians load once for the whole queue, then each client is scored in memory.
+    expect(loadClinicians).toHaveBeenCalledTimes(1)
+    expect(rank).toHaveBeenCalledTimes(2)
+    expect(rank).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }), [])
     expect(result[0]).toMatchObject({
       clientUserId: 'u1',
       reason: 'CLINICIAN_LEFT',
@@ -88,7 +92,7 @@ describe('listClientsNeedingReassignment', () => {
       clinician: null,
     })
     findMany.mockResolvedValue([row('w', 'WAITLIST'), row('a', 'ACTIVE'), row('i', 'INCOMPLETE')])
-    rank.mockResolvedValue([])
+    rank.mockReturnValue([])
 
     const result = await listClientsNeedingReassignment()
     expect(result.map((r) => r.clientUserId)).toEqual(['a', 'w', 'i'])
