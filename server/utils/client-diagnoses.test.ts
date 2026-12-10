@@ -135,6 +135,10 @@ describe('client diagnoses', () => {
     await add('F43.22')
     await removeClientDiagnosis(CLIENT, STAFF, gad.id)
     expect(await primaries()).toEqual([])
+
+    // A later add stays secondary while another diagnosis is still active.
+    expect((await add('F43.81')).isPrimary).toBe(false)
+    expect(await primaries()).toEqual([])
   })
 
   it('404s for a diagnosis that is already removed or belongs to another client', async () => {

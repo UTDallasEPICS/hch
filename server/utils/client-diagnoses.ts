@@ -140,7 +140,12 @@ export async function addClientDiagnosis(
       where: { clientId, removedAt: null, isPrimary: true },
       select: { id: true, icdCode: true },
     })
-    const makePrimary = input.isPrimary === true || !currentPrimary
+    // Only the client's first active diagnosis auto-promotes (icd10-policy §5). After the
+    // primary is removed, staff pick the new one, so later adds stay secondary.
+    const hasActive =
+      currentPrimary !== null ||
+      (await tx.clientDiagnosis.count({ where: { clientId, removedAt: null } })) > 0
+    const makePrimary = input.isPrimary === true || !hasActive
     if (makePrimary && currentPrimary) {
       await tx.clientDiagnosis.update({
         where: { id: currentPrimary.id },
