@@ -1,7 +1,7 @@
 # Requirements
 
 These are the Hope Cope Heal requirements for this project. REQ-F-08 and REQ-F-09
-are in progress. REQ-F-01 is paused. REQ-F-04 is under review. Everything else has
+are in progress. REQ-F-01 is paused. REQ-F-04 and REQ-F-11 are under review. Everything else has
 not been started. Encrypted files remain a later part of REQ-F-01.
 
 ## 1. Requirement Matrix
@@ -23,7 +23,7 @@ Use the matrix below to track requirements throughout the project lifecycle.
 | REQ-F-08 | Alerts for appointment and session changes go only to the assigned clinician and client. External referral requests go to an admin queue before anyone else is notified. Clinician and client alerts are still to do.             | In-progress     | 2026W           | #118 (open), broken down in #120–#127. `prisma/schema/notes.prisma` (`Notification`), `server/utils/notifications.ts`, `server/api/notifications/*`                                          |
 | REQ-F-09 | Patients book from the clinician's open times, synced with Google Workspace. A client can request a meeting today, but there is no smooth booking flow.                                                                            | In-progress     | 2026W           | #119 (open). Request flow already shipped: #66 (closed). `server/api/client/schedule-requests.post.ts`, `server/api/client/schedule-requests/[id].patch.ts`, `server/api/appointments/*` |
 | REQ-F-10 | Isolated cloud storage with strict access rules and encryption for sensitive medical documents and cancer-history proofs (HIPAA).                                                                                                  | Not started yet | 2026W           | —                                                                                                                                                                                             |
-| REQ-F-11 | Admin metrics (total clients, cumulative hours, month-over-month growth) and exportable per-clinician session-duration logs. Not yet: cumulative therapy hours, growth, or a per-clinician session-duration log.                  | Not started yet | 2026W           | #39 (closed) for the current dashboard. `server/api/clients/metrics.get.ts`, `server/api/admin/dashboard-stats.get.ts`, `server/api/clients/counts.get.ts`, `server/api/audits/index.get.ts` |
+| REQ-F-11 | Admin metrics (total clients, cumulative hours, month-over-month growth) and exportable per-clinician session-duration logs. Every part is built and in review (#212–#219).                                                       | Under review    | 2026W           | #211 (open), broken down in #212–#219. Definitions: `docs/session-log-metrics.md`. Current dashboard: #39 (closed), `server/api/clients/metrics.get.ts`, `server/api/admin/dashboard-stats.get.ts` |
 
 ## 2. Change Log
 
@@ -43,3 +43,12 @@ Track major changes, additions, or deprecations to the project scope.
 | 2026-10-15 | REQ-F-08 | #126: one clinic timezone (America/Chicago, set by `CLINIC_TIME_ZONE`) for all appointment times, no per-user timezones. Booking and request times are read in clinic time so the server's own timezone no longer matters, and recurring sessions keep the same clock time across DST (In review) | Ankitha, Afreen | — |
 | 2026-10-21 | REQ-F-08 | #127: notification policy doc (unassigned rule, series behavior, quiet hours 11pm–6am, 24h reminder, channels) (In review) | Ankitha, Afreen | — |
 | 2026-10-21 | REQ-F-08 | #189: show notification panel on the client dashboard (In review) | Ankitha, Afreen | — |
+| 2026-10-21 | REQ-F-08 | #191: branded, role-specific appointment emails with HCH logo header (In review) | Ankitha, Afreen | — |
+| 2026-11-17 | REQ-F-11 | In progress. #212: definitions for the session log and admin metrics (what counts as an hour, clinician of record, growth formula, immutability, export and access rules) in `docs/session-log-metrics.md` (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #213: append-only `session_log` and `session_log_export` tables. SQLite triggers reject update and delete, and keep each note's rows in one chain (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #214: signing, correcting, un-signing, or approving a session note (and moving a signed session) appends a `session_log` row in the same transaction (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #215: re-runnable admin backfill (`POST /api/admin/backfill-session-log`, `?dryRun=true` to preview) that logs notes signed before the session log existed (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #216: admin-only `GET /api/admin/org-metrics` (clients served, active clients, cumulative hours, 12-month series, month-over-month growth in clinic time) computed from the session log (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #217: admin metrics page shows clients served, active clients, cumulative hours, last month's hours with growth, and a 12-month hours chart. Admin-only Metrics link on the Clients page (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #218: Session log page (admins pick any clinician, clinicians see their own) with CSV export for a date range. Exports carry no client information and each one is recorded in `session_log_export` (In review) | Lokesh | — |
+| 2026-11-19 | REQ-F-11 | #219: access and integrity tests (who can reach each new route, log rows can't be changed through Prisma or any server code, sign → correct → export end to end). REQ-F-11 status set to under review | Lokesh | — |
