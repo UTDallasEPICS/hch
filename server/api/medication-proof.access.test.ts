@@ -25,7 +25,7 @@ const fsMock = vi.hoisted(() => ({
   mkdir: vi.fn(async () => undefined),
   writeFile: vi.fn(async () => undefined),
   readFile: vi.fn(),
-  unlink: vi.fn(async () => undefined),
+  unlink: vi.fn(async (_path: string) => undefined),
 }))
 vi.mock('node:fs/promises', () => ({ ...fsMock, default: fsMock }))
 
