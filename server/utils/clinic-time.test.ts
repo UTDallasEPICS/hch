@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clinicDateTime, addClinicTime, formatClinicTime } from './clinic-time'
+import { clinicDateTime, addClinicTime, formatClinicTime, isClinicQuietHours } from './clinic-time'
 
 const TZ = 'America/Chicago'
 
@@ -84,5 +84,35 @@ describe('addClinicTime', () => {
     expect(formatClinicTime(addClinicTime(start, { days: 1 }, TZ), TZ)).toBe(
       'Oct 21, 2026, 11:00 PM'
     )
+  })
+})
+
+describe('isClinicQuietHours', () => {
+  // Wall times in clinic time; the instant is built with clinicDateTime.
+  const at = (date: string, time: string) => isClinicQuietHours(clinicDateTime(date, time, TZ), TZ)
+
+  it.each([
+    ['10:59 PM', '22:59', false],
+    ['11:00 PM', '23:00', true],
+    ['midnight', '00:00', true],
+    ['5:59 AM', '05:59', true],
+    ['6:00 AM', '06:00', false],
+    ['noon', '12:00', false],
+  ])('%s is %s', (_label, time, quiet) => {
+    expect(at('2026-10-15', time)).toBe(quiet)
+  })
+
+  it('uses clinic time in winter too (CST, UTC-6)', () => {
+    // 2026-01-15 05:30Z is 11:30 PM the night before in Chicago, but 5:30 AM UTC.
+    expect(isClinicQuietHours(new Date('2026-01-16T05:30:00Z'), TZ)).toBe(true)
+    // 2026-01-15 12:30Z is 6:30 AM in Chicago.
+    expect(isClinicQuietHours(new Date('2026-01-15T12:30:00Z'), TZ)).toBe(false)
+  })
+
+  it('does not depend on the server timezone', () => {
+    // 04:00Z is 11 PM CDT. A server in UTC would think it is 4 AM, also quiet,
+    // so check a time where the two disagree: 22:00Z is 5 PM CDT.
+    expect(isClinicQuietHours(new Date('2026-10-15T22:00:00Z'), TZ)).toBe(false)
+    expect(isClinicQuietHours(new Date('2026-10-16T04:00:00Z'), TZ)).toBe(true)
   })
 })
