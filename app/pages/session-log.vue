@@ -49,10 +49,10 @@
     }))
   )
 
-  function isoDate(d: Date) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  }
-  const today = new Date()
+  // Today in clinic time (YYYY-MM-DD), so SSR (UTC) and the browser pick the same default range.
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(
+    new Date()
+  )
 
   const queryClinician = typeof route.query.clinician === 'string' ? route.query.clinician : ''
   const clinicianId = ref(
@@ -61,9 +61,9 @@
       : currentUserId.value
   )
   const from = ref(
-    typeof route.query.from === 'string' ? route.query.from : `${today.getFullYear()}-01-01`
+    typeof route.query.from === 'string' ? route.query.from : `${todayIso.slice(0, 4)}-01-01`
   )
-  const to = ref(typeof route.query.to === 'string' ? route.query.to : isoDate(today))
+  const to = ref(typeof route.query.to === 'string' ? route.query.to : todayIso)
 
   const rangeQuery = computed(() => ({
     ...(from.value && { from: from.value }),

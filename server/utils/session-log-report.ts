@@ -57,8 +57,19 @@ export async function loadSessionLogReport(
     where: { id: clinicianUserId },
     select: { id: true, name: true, email: true, role: true },
   })
-  if (!clinician || clinician.role === 'CLIENT') {
-    throw createError({ statusCode: 404, statusMessage: 'Clinician not found' })
+  // The log outlives user changes (docs/session-log-metrics.md §4): a clinician who was later
+  // demoted to CLIENT or deleted still has a viewable log, named from the latest snapshot.
+  let clinicianName = ''
+  if (clinician && clinician.role !== 'CLIENT') {
+    clinicianName = formatStoredUserNameForDisplay(clinician.name) || clinician.email
+  } else {
+    const latest = await db.sessionLog.findFirst({
+      where: { clinicianUserId },
+      orderBy: { createdAt: 'desc' },
+      select: { clinicianName: true },
+    })
+    if (!latest) throw createError({ statusCode: 404, statusMessage: 'Clinician not found' })
+    clinicianName = latest.clinicianName
   }
 
   const rows = await db.sessionLog.findMany({
@@ -112,10 +123,7 @@ export async function loadSessionLogReport(
   const countedMinutes = counted.reduce((sum, row) => sum + row.countedMinutes, 0)
 
   return {
-    clinician: {
-      id: clinician.id,
-      name: formatStoredUserNameForDisplay(clinician.name) || clinician.email,
-    },
+    clinician: { id: clinicianUserId, name: clinicianName },
     timeZone: CLINIC_TIME_ZONE,
     range: { from: range.fromDate, to: range.toDate },
     rows: reportRows,
