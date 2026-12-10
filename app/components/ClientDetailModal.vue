@@ -849,6 +849,24 @@
             <UIcon name="i-heroicons-arrow-right" class="h-4 w-4" />
           </NuxtLink>
         </section>
+
+        <!-- Health history (read-only, client-managed) -->
+        <section>
+          <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <UIcon name="i-heroicons-heart" class="h-4 w-4" />
+            Health History
+          </h3>
+          <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">
+            Medications and trauma history the client has added. Read-only.
+          </p>
+          <NuxtLink
+            :to="`/clients/${clientId}/history`"
+            class="text-primary-600 hover:text-primary-700 dark:text-primary-400 inline-flex items-center gap-1.5 text-sm font-medium"
+          >
+            View health history
+            <UIcon name="i-heroicons-arrow-right" class="h-4 w-4" />
+          </NuxtLink>
+        </section>
       </div>
     </template>
   </UModal>

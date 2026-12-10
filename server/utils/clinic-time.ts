@@ -149,7 +149,38 @@ export function addClinicTime(
   )
 }
 
+/** Quiet hours in clinic time: 11:00 PM up to (not including) 6:00 AM (#187). */
+export const QUIET_HOURS_START = 23
+export const QUIET_HOURS_END = 6
+
+/**
+ * True when the clinic wall clock is inside quiet hours. Reminders are held
+ * during this time (docs/notification-policy.md section 4).
+ */
+export function isClinicQuietHours(instant: Date, timeZone = CLINIC_TIME_ZONE): boolean {
+  const { hour } = wallTimeOf(instant, timeZone)
+  return hour >= QUIET_HOURS_START || hour < QUIET_HOURS_END
+}
+
 /** "Oct 20, 2026, 2:00 PM" in clinic time, for notification messages. */
 export function formatClinicTime(d: Date, timeZone = CLINIC_TIME_ZONE): string {
   return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone })
+}
+
+/** "2026-10": the month on the clinic wall calendar at this instant (REQ-F-11 metrics). */
+export function clinicMonthKey(instant: Date, timeZone = CLINIC_TIME_ZONE): string {
+  const w = wallTimeOf(instant, timeZone)
+  return `${w.year}-${String(w.month).padStart(2, '0')}`
+}
+
+/** "2026-10-20": the date on the clinic wall calendar at this instant. */
+export function formatClinicDate(instant: Date, timeZone = CLINIC_TIME_ZONE): string {
+  const w = wallTimeOf(instant, timeZone)
+  return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`
+}
+
+/** "14:05": the 24-hour clinic wall-clock time at this instant. */
+export function formatClinicClock(instant: Date, timeZone = CLINIC_TIME_ZONE): string {
+  const w = wallTimeOf(instant, timeZone)
+  return `${String(w.hour).padStart(2, '0')}:${String(w.minute).padStart(2, '0')}`
 }

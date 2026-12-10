@@ -26,3 +26,6 @@ logs
 /prisma/generated
 /dev.db
 /prisma/dev.db
+
+# Medication proof files (PHI, #225)
+/server/uploads/medication-proofs
