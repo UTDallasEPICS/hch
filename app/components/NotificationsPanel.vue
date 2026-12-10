@@ -7,6 +7,7 @@
     | 'APPOINTMENT_RESCHEDULED'
     | 'APPOINTMENT_CANCELLED'
     | 'APPOINTMENT_REMINDER'
+    | 'REASSIGNMENT_REQUESTED'
 
   type NotificationItem = {
     id: string
@@ -54,6 +55,8 @@
         return 'i-heroicons-x-circle-20-solid'
       case 'APPOINTMENT_REMINDER':
         return 'i-heroicons-clock-20-solid'
+      case 'REASSIGNMENT_REQUESTED':
+        return 'i-heroicons-arrows-right-left-20-solid'
       default:
         return 'i-heroicons-bell-20-solid'
     }
@@ -210,6 +213,13 @@
             class="text-primary-600 hover:text-primary-700 dark:text-primary-400 text-xs font-medium"
           >
             View
+          </NuxtLink>
+          <NuxtLink
+            v-else-if="n.type === 'REASSIGNMENT_REQUESTED'"
+            to="/clients/clinician-reassignment"
+            class="text-primary-600 hover:text-primary-700 dark:text-primary-400 text-xs font-medium"
+          >
+            Reassign
           </NuxtLink>
           <UButton
             v-if="!n.readAt"
