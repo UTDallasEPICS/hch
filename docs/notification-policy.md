@@ -98,7 +98,15 @@ Every appointment notification is sent on **both** channels:
   emails are skipped and logged; in-app notifications are still saved.
 - If an email fails, the booking/change itself still succeeds. Notifications never block the action.
 
-## 6. Known limitations
+## 6. Google Calendar sync
+
+REQ-F-08 reminders continue to be sent to the client and assigned clinician
+(or admins when unassigned) regardless of Google Calendar connection status or
+whether an appointment event has synced. Google Calendar popup reminders are
+an additional reminder channel and do not replace the app's email or in-app
+reminders.
+
+## 7. Known limitations
 
 - **"View" opens the calendar, not the specific appointment.** The calendar has
   no way to jump to a single appointment yet.

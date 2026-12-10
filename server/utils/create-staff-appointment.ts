@@ -37,7 +37,8 @@ export type CreateStaffAppointmentInput = {
 
 /**
  * Creates a scheduled appointment and placeholder session note (same rules as POST /api/appointments).
- * Caller must enforce auth, client access, and time validation.
+ * Caller must enforce auth, client access, and time validation, and should run
+ * assertNoGoogleCalendarConflict (googleCalendarBusy.ts) before its transaction.
  */
 export async function createStaffAppointment(
   db: AppointmentDb,

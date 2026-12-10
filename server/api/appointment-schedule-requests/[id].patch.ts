@@ -10,6 +10,8 @@ import {
 } from '../../utils/mail'
 import { formatStoredUserNameInitials } from '../../utils/name'
 import { createStaffAppointment } from '../../utils/create-staff-appointment'
+import { assertNoGoogleCalendarConflict } from '../../utils/googleCalendarBusy'
+import { syncAppointmentUpsert, syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
 import { sendAppointmentEmails } from '../../utils/appointment-emails'
 import { formatClinicTime } from '../../utils/clinic-time'
@@ -92,6 +94,10 @@ export default defineEventHandler(async (event) => {
       },
     })
 
+    if (req.createdAppointmentId) {
+      await syncAppointmentDelete(req.createdAppointmentId)
+    }
+
     await sendAppEmail({
       to: req.client.email,
       subject: '[HCH] Session time request update',
@@ -107,6 +113,8 @@ export default defineEventHandler(async (event) => {
 
     return { id, status: 'DENIED' as const }
   }
+
+  await assertNoGoogleCalendarConflict(req.clientId, start, end)
 
   const appointment = await prisma.$transaction(async (tx) => {
     const appt = await createStaffAppointment(tx, {
@@ -153,6 +161,8 @@ export default defineEventHandler(async (event) => {
     console.error('[schedule-requests] booking notification failed', err)
   }
 
+  await syncAppointmentUpsert(appointment.id)
+
   try {
     await sendAppointmentConfirmationEmail({
       to: req.client.email,
@@ -178,4 +188,3 @@ function escapeHtml(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 }
-
