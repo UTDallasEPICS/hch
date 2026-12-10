@@ -41,15 +41,35 @@ function clampWeight(weight: number): number {
  * admin queue can show a complete list rather than an empty one when no
  * clinician happens to share a tag with a given client.
  */
-export async function rankCliniciansForClient(clientId: string): Promise<ClinicianMatch[]> {
-  const client = await prisma.client.findUnique({
-    where: { id: clientId },
-    include: { tags: true },
-  })
-  if (!client) {
-    throw new Error(`Client not found: ${clientId}`)
-  }
+export type ScorableClient = {
+  clinicianUserId: string | null
+  tags: { tagId: string; weight: number }[]
+}
 
+export type ScorableClinician = {
+  id: string
+  name: string | null
+  clinicianTags: { tagId: string; weight: number }[]
+  _count: { assignedClients: number }
+}
+
+/** Select for the clinicians scoreClinicians needs, so callers can load them once. */
+export const scorableClinicianSelect = {
+  id: true,
+  name: true,
+  clinicianTags: { select: { tagId: true, weight: true } },
+  _count: { select: { assignedClients: { where: { status: 'ACTIVE' as const } } } },
+}
+
+export function loadScorableClinicians(): Promise<ScorableClinician[]> {
+  return prisma.user.findMany({ where: { role: 'CLINICIAN' }, select: scorableClinicianSelect })
+}
+
+/** Pure scoring step of rankCliniciansForClient, for callers that rank many clients at once. */
+export function scoreClinicians(
+  client: ScorableClient,
+  clinicians: ScorableClinician[]
+): ClinicianMatch[] {
   const clientWeightByTagId = new Map<string, number>(
     client.tags.map((t) => [t.tagId, clampWeight(t.weight)])
   )
@@ -59,39 +79,48 @@ export async function rankCliniciansForClient(clientId: string): Promise<Clinici
     0
   )
 
+  const matches: ClinicianMatch[] = clinicians
+    .filter((clinician) => clinician.id !== client.clinicianUserId)
+    .map((clinician) => {
+      let rawScore = 0
+      let matchedTagCount = 0
+      for (const ct of clinician.clinicianTags) {
+        const clientWeight = clientWeightByTagId.get(ct.tagId)
+        if (clientWeight !== undefined) {
+          rawScore += clientWeight * clampWeight(ct.weight)
+          matchedTagCount += 1
+        }
+      }
+      const score = totalPossibleWeight > 0 ? rawScore / totalPossibleWeight : 0
+      return {
+        clinicianUserId: clinician.id,
+        clinicianName: clinician.name,
+        score: Math.round(score * 1000) / 1000,
+        matchedTagCount,
+        currentCaseload: clinician._count.assignedClients,
+      }
+    })
+
+  matches.sort((a, b) => b.score - a.score || a.currentCaseload - b.currentCaseload)
+  return matches
+}
+
+export async function rankCliniciansForClient(clientId: string): Promise<ClinicianMatch[]> {
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    include: { tags: true },
+  })
+  if (!client) {
+    throw new Error(`Client not found: ${clientId}`)
+  }
+
   const clinicians = await prisma.user.findMany({
     where: {
       role: 'CLINICIAN',
       ...(client.clinicianUserId ? { id: { not: client.clinicianUserId } } : {}),
     },
-    select: {
-      id: true,
-      name: true,
-      clinicianTags: { select: { tagId: true, weight: true } },
-      _count: { select: { assignedClients: { where: { status: 'ACTIVE' } } } },
-    },
+    select: scorableClinicianSelect,
   })
 
-  const matches: ClinicianMatch[] = clinicians.map((clinician) => {
-    let rawScore = 0
-    let matchedTagCount = 0
-    for (const ct of clinician.clinicianTags) {
-      const clientWeight = clientWeightByTagId.get(ct.tagId)
-      if (clientWeight !== undefined) {
-        rawScore += clientWeight * clampWeight(ct.weight)
-        matchedTagCount += 1
-      }
-    }
-    const score = totalPossibleWeight > 0 ? rawScore / totalPossibleWeight : 0
-    return {
-      clinicianUserId: clinician.id,
-      clinicianName: clinician.name,
-      score: Math.round(score * 1000) / 1000,
-      matchedTagCount,
-      currentCaseload: clinician._count.assignedClients,
-    }
-  })
-
-  matches.sort((a, b) => b.score - a.score || a.currentCaseload - b.currentCaseload)
-  return matches
+  return scoreClinicians(client, clinicians)
 }
