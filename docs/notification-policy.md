@@ -76,7 +76,8 @@ especially on a shared device. Reminders are not urgent, so holding them is safe
 only 30 minutes before. This is acceptable because the client already
 got the "Session booked" notice when it was booked.
 
-**Status:** decided, not built yet. Tracked in #187 (depends on #123 and #126).
+**Status:** built in #187 (`isClinicQuietHours` in `server/utils/clinic-time.ts`,
+checked at the start of `sendDueReminders`).
 
 ## 5. Channels
 
@@ -90,6 +91,9 @@ Every appointment notification is sent on **both** channels:
 | Reminder    | ✅    | ✅            |
 
 - Emails use the shared template (#124): subject starts with `[HCH]`, and all text is escaped.
+- Appointment emails are worded per role (#191): the client sees their clinician's
+  full name; staff see only the client's initials (e.g. "S.R."). Every email has an
+  "Open Calendar" button linking to `/calendar` and the HCH logo header.
 - If email isn't set up (e.g. local dev with no `EMAIL_USER`/`EMAIL_PASS`),
   emails are skipped and logged; in-app notifications are still saved.
 - If an email fails, the booking/change itself still succeeds. Notifications never block the action.
@@ -106,6 +110,3 @@ reminders.
 
 - **"View" opens the calendar, not the specific appointment.** The calendar has
   no way to jump to a single appointment yet.
-- **One failed email can stop the rest.** Emails are sent one at a time, so if one
-  recipient's address is rejected, recipients after it don't get the email
-  for that notification (in-app notifications are unaffected).

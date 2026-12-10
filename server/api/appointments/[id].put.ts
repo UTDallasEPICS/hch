@@ -6,8 +6,10 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import type { VideoConferenceProvider } from '../../../prisma/generated/enums'
 import { MAX_RECURRING_OCCURRENCES } from '../../utils/appointment-constants'
 import { syncAppointmentUpsert, syncAppointmentDelete } from '../../utils/googleCalendarSync'
-import { emailUsers, notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { sendAppointmentEmails } from '~~/server/utils/appointment-emails'
 import { addClinicTime, clinicDateTime, formatClinicTime } from '../../utils/clinic-time'
+import { recordSessionLogForAppointments } from '../../utils/session-log'
 
 function sanitizeNamePart(part: string | null | undefined) {
   const normalized = (part ?? '').trim().replace(/\s+/g, '_')
@@ -57,7 +59,7 @@ function getOccurrencesUntilEndDate(
 }
 
 export default defineEventHandler(async (event) => {
-  requireStaff(event)
+  const user = requireStaff(event)
 
   try {
     const id = getRouterParam(event, 'id')
@@ -145,6 +147,12 @@ export default defineEventHandler(async (event) => {
     // Scope series edits to the series of the appointment we just authorized.
     // Never trust a seriesId from the body: it could belong to another client.
     const seriesId = existing.seriesId
+    // REQ-F-11: remember the series before edits, since recurrence NONE detaches it (seriesId: null).
+    const seriesIdsBefore = seriesId
+      ? (await prisma.appointment.findMany({ where: { seriesId }, select: { id: true } })).map(
+          (a) => a.id
+        )
+      : []
 
     const parsedProvider =
       videoProvider !== undefined
@@ -379,17 +387,24 @@ export default defineEventHandler(async (event) => {
         }
       }
     }
+    // REQ-F-11: moving a session whose note is already signed corrects the logged hours.
+    // Always re-check the selected appointment and its whole series (before and after the edit):
+    // ALL/FUTURE edits can move siblings even when the selected time is unchanged.
+    // Notes whose logged times still match write nothing.
+    const seriesIdsAfter = seriesId
+      ? (await prisma.appointment.findMany({ where: { seriesId }, select: { id: true } })).map(
+          (a) => a.id
+        )
+      : []
+    await recordSessionLogForAppointments(prisma, {
+      appointmentIds: [...new Set([id, ...seriesIdsBefore, ...seriesIdsAfter])],
+      recordedById: user.id,
+      reason: 'Appointment time changed',
+    })
 
-    if (type === 'ONE' || !seriesId) {
-      await syncAppointmentUpsert(id)
-    } else if (seriesId) {
-      const seriesList = await prisma.appointment.findMany({
-        where: { seriesId },
-        select: { id: true },
-      })
-      for (const appt of seriesList) {
-        await syncAppointmentUpsert(appt.id)
-      }
+    // Google Calendar: push the edited appointment, or the whole series for series edits.
+    for (const apptId of type === 'ONE' || !seriesId ? [id] : seriesIdsAfter) {
+      await syncAppointmentUpsert(apptId)
     }
 
     // Notify only if the time actually changed (not description/video edits)
@@ -417,10 +432,12 @@ export default defineEventHandler(async (event) => {
             appointmentId: id,
           })
         }
-        await emailUsers(recipients, {
-          subject: title,
-          intro: message,
-          closing: 'Sign in to the portal and open Calendar for details.',
+        await sendAppointmentEmails(recipients, {
+          kind: 'RESCHEDULED',
+          clientUserId: existing.clientId,
+          when: fmt(startTimeDate),
+          previousWhen: fmt(existing.startTime),
+          series: isSeriesEdit,
         })
       }
     } catch (err) {

@@ -3,7 +3,8 @@ import { assertStaffCanAccessClient } from '../../utils/clinician-access'
 import { prisma } from '../../utils/prisma'
 import { syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
-import { emailUsers, notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
+import { sendAppointmentEmails } from '~~/server/utils/appointment-emails'
 import { formatClinicTime } from '../../utils/clinic-time'
 
 export default defineEventHandler(async (event) => {
@@ -112,10 +113,11 @@ export default defineEventHandler(async (event) => {
           message,
         })
       }
-      await emailUsers(recipients, {
-        subject: title,
-        intro: message,
-        closing: 'Sign in to the portal and open Calendar for details.',
+      await sendAppointmentEmails(recipients, {
+        kind: 'CANCELLED',
+        clientUserId: existing.clientId,
+        when,
+        count: deletedCount,
       })
     }
   } catch (err) {
