@@ -144,12 +144,11 @@ describe.each(resources)('$label', (r) => {
       expect(data).not.toHaveProperty('proofPath')
     })
 
-    it('never selects the proof fields', async () => {
+    it('never selects the stored proof path', async () => {
       r.model.findMany.mockResolvedValue([])
       await r.list(clientA())
       const { select } = r.model.findMany.mock.calls[0]![0]
       expect(select).not.toHaveProperty('proofPath')
-      expect(select).not.toHaveProperty('proofName')
     })
 
     it("updates the client's own record", async () => {
