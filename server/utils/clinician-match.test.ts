@@ -65,8 +65,8 @@ describe('rankCliniciansForClient', () => {
 
     const result = await rankCliniciansForClient('client-1')
     expect(result).toHaveLength(1)
-    expect(result[0].score).toBe(0)
-    expect(result[0].matchedTagCount).toBe(0)
+    expect(result[0]!.score).toBe(0)
+    expect(result[0]!.matchedTagCount).toBe(0)
   })
 
   it("does not let a clinician's unrelated tags inflate or deflate their score", async () => {
@@ -88,8 +88,8 @@ describe('rankCliniciansForClient', () => {
     ])
 
     const result = await rankCliniciansForClient('client-1')
-    expect(result[0].score).toBe(1) // same as a clinician who ONLY has the trauma tag
-    expect(result[0].matchedTagCount).toBe(1)
+    expect(result[0]!.score).toBe(1) // same as a clinician who ONLY has the trauma tag
+    expect(result[0]!.matchedTagCount).toBe(1)
   })
 
   it('ranks higher weighted overlap above lower, and sorts descending', async () => {
@@ -119,9 +119,9 @@ describe('rankCliniciansForClient', () => {
     ])
 
     const result = await rankCliniciansForClient('client-1')
-    expect(result[0].clinicianUserId).toBe('clinician-strong')
-    expect(result[1].clinicianUserId).toBe('clinician-weak')
-    expect(result[0].score).toBeGreaterThan(result[1].score)
+    expect(result[0]!.clinicianUserId).toBe('clinician-strong')
+    expect(result[1]!.clinicianUserId).toBe('clinician-weak')
+    expect(result[0]!.score).toBeGreaterThan(result[1]!.score)
   })
 
   it('breaks ties by lower current caseload first', async () => {
@@ -145,8 +145,8 @@ describe('rankCliniciansForClient', () => {
     ])
 
     const result = await rankCliniciansForClient('client-1')
-    expect(result[0].clinicianUserId).toBe('clinician-free')
-    expect(result[1].clinicianUserId).toBe('clinician-busy')
+    expect(result[0]!.clinicianUserId).toBe('clinician-free')
+    expect(result[1]!.clinicianUserId).toBe('clinician-busy')
   })
 
   it('handles a client with no tags at all (score 0 for everyone, no division by zero)', async () => {
@@ -161,8 +161,8 @@ describe('rankCliniciansForClient', () => {
     ])
 
     const result = await rankCliniciansForClient('client-1')
-    expect(result[0].score).toBe(0)
-    expect(Number.isFinite(result[0].score)).toBe(true)
+    expect(result[0]!.score).toBe(0)
+    expect(Number.isFinite(result[0]!.score)).toBe(true)
   })
 
   it("excludes the client's current clinician from recommendations", async () => {
@@ -210,6 +210,6 @@ describe('rankCliniciansForClient', () => {
     ])
 
     const result = await rankCliniciansForClient('client-1')
-    expect(result[0]?.score).toBe(1)
+    expect(result[0]!.score).toBe(1)
   })
 })
