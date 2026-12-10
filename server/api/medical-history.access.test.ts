@@ -290,10 +290,10 @@ describe.each(resources)('$label', (r) => {
       expect(r.model.findMany).not.toHaveBeenCalled()
     })
 
-    it('returns 404 when the client does not exist', async () => {
+    it('returns an empty list when the client has no Client row yet', async () => {
       clientFindUnique.mockResolvedValue(null)
       const event = makeEvent({ userId: 'admin-1', role: 'ADMIN' })
-      await expect(r.staffGet(event)).rejects.toMatchObject({ statusCode: 404 })
+      await expect(r.staffGet(event)).resolves.toEqual([])
     })
   })
 })
