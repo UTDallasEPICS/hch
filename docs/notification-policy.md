@@ -99,6 +99,3 @@ Every appointment notification is sent on **both** channels:
 
 - **"View" opens the calendar, not the specific appointment.** The calendar has
   no way to jump to a single appointment yet.
-- **One failed email can stop the rest.** Emails are sent one at a time, so if one
-  recipient's address is rejected, recipients after it don't get the email
-  for that notification (in-app notifications are unaffected).
