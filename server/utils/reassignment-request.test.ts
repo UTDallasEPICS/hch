@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('./prisma', () => ({
-  prisma: { client: { findUnique: vi.fn(), update: vi.fn() } },
+  prisma: { client: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
 }))
 vi.mock('./notifications', () => ({ notifyAdmins: vi.fn() }))
 
@@ -16,6 +16,7 @@ import {
 
 const findUnique = prisma.client.findUnique as unknown as ReturnType<typeof vi.fn>
 const update = prisma.client.update as unknown as ReturnType<typeof vi.fn>
+const updateMany = prisma.client.updateMany as unknown as ReturnType<typeof vi.fn>
 const notify = notifyAdmins as unknown as ReturnType<typeof vi.fn>
 
 const clientRow = (overrides: Record<string, unknown> = {}) => ({
@@ -30,6 +31,7 @@ const clientRow = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   update.mockImplementation(async ({ data }) => data)
+  updateMany.mockResolvedValue({ count: 1 })
 })
 
 describe('createReassignmentRequest', () => {
@@ -37,14 +39,16 @@ describe('createReassignmentRequest', () => {
     findUnique.mockResolvedValue(clientRow())
     await createReassignmentRequest('me', 'reason')
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'me' } }))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'client-row' } }))
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'client-row', reassignmentRequestedAt: null } })
+    )
   })
 
   it('flags the request without touching clinicianUserId, and pings admins', async () => {
     findUnique.mockResolvedValue(clientRow())
     const result = await createReassignmentRequest('me', '  not a good fit  ')
 
-    const data = update.mock.calls[0]?.[0].data
+    const data = updateMany.mock.calls[0]?.[0].data
     expect(data).not.toHaveProperty('clinicianUserId')
     expect(data.reassignmentRequestedAt).toBeInstanceOf(Date)
     expect(data.reassignmentRequestReason).toBe('not a good fit')
@@ -55,13 +59,20 @@ describe('createReassignmentRequest', () => {
   it('stores a blank reason as null', async () => {
     findUnique.mockResolvedValue(clientRow())
     await createReassignmentRequest('me', '   ')
-    expect(update.mock.calls[0]?.[0].data.reassignmentRequestReason).toBeNull()
+    expect(updateMany.mock.calls[0]?.[0].data.reassignmentRequestReason).toBeNull()
   })
 
   it('rejects a duplicate request with 409', async () => {
     findUnique.mockResolvedValue(clientRow({ reassignmentRequestedAt: new Date() }))
     await expect(createReassignmentRequest('me', null)).rejects.toMatchObject({ statusCode: 409 })
-    expect(update).not.toHaveBeenCalled()
+    expect(updateMany).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 409 and does not notify when a concurrent request won the race', async () => {
+    findUnique.mockResolvedValue(clientRow())
+    updateMany.mockResolvedValue({ count: 0 })
+    await expect(createReassignmentRequest('me', null)).rejects.toMatchObject({ statusCode: 409 })
     expect(notify).not.toHaveBeenCalled()
   })
 

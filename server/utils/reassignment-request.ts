@@ -77,11 +77,19 @@ export async function createReassignmentRequest(
     })
   }
 
-  const updated = await prisma.client.update({
-    where: { id: client.id },
-    data: { reassignmentRequestedAt: new Date(), reassignmentRequestReason: reason },
-    select: { reassignmentRequestedAt: true, reassignmentRequestReason: true },
+  // Conditional update so two concurrent requests can't both pass the check above
+  // (and notify admins twice).
+  const requestedAt = new Date()
+  const { count } = await prisma.client.updateMany({
+    where: { id: client.id, reassignmentRequestedAt: null },
+    data: { reassignmentRequestedAt: requestedAt, reassignmentRequestReason: reason },
   })
+  if (count === 0) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'You already asked for a new therapist',
+    })
+  }
 
   const name = formatStoredUserNameForDisplay(client.user.name ?? '') || client.user.email
   await notifyAdmins({
@@ -92,8 +100,8 @@ export async function createReassignmentRequest(
 
   return {
     hasClinician: true,
-    requestedAt: updated.reassignmentRequestedAt,
-    reason: updated.reassignmentRequestReason,
+    requestedAt,
+    reason,
   }
 }
 

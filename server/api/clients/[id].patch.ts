@@ -163,6 +163,9 @@ export default defineEventHandler(async (event) => {
   const updated = await prisma.client.update({
     where: { id: client.id },
     data: updateData,
+    // The assigned clinician can call this route; never show them that the client
+    // asked to replace them (#182).
+    omit: { reassignmentRequestedAt: true, reassignmentRequestReason: true },
   })
 
   return updated
