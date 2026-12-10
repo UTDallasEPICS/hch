@@ -1,6 +1,8 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { requireClientUser } from '../../../utils/guard'
 import { createStaffAppointment } from '../../../utils/create-staff-appointment'
+import { assertNoGoogleCalendarConflict } from '../../../utils/googleCalendarBusy'
+import { syncAppointmentUpsert } from '../../../utils/googleCalendarSync'
 import { isEmailConfigured, sendAppointmentConfirmationEmail } from '../../../utils/mail'
 import { prisma } from '../../../utils/prisma'
 
@@ -9,6 +11,16 @@ export default defineEventHandler(async (event) => {
   const slotId = getRouterParam(event, 'id')
   if (!slotId) {
     throw createError({ statusCode: 400, statusMessage: 'Missing availability slot id' })
+  }
+
+  // Google Calendar check runs before the transaction (it's a network call). The
+  // transaction below re-validates the slot, so a stale read here is harmless.
+  const slotTimes = await prisma.availabilitySlot.findUnique({
+    where: { id: slotId },
+    select: { startTime: true, endTime: true },
+  })
+  if (slotTimes) {
+    await assertNoGoogleCalendarConflict(user.id, slotTimes.startTime, slotTimes.endTime)
   }
 
   const booking = await prisma.$transaction(async (tx) => {
@@ -31,7 +43,10 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Availability slot not found' })
     }
     if (slot.status !== 'OPEN' || slot.startTime <= now) {
-      throw createError({ statusCode: 409, statusMessage: 'This availability slot is no longer open' })
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'This availability slot is no longer open',
+      })
     }
 
     const appointmentConflict = await tx.appointment.findFirst({
@@ -84,6 +99,8 @@ export default defineEventHandler(async (event) => {
     return { appointment, slot }
   })
 
+  await syncAppointmentUpsert(booking.appointment.id)
+
   let confirmationEmailSent = isEmailConfigured()
   try {
     await sendAppointmentConfirmationEmail({
@@ -95,7 +112,10 @@ export default defineEventHandler(async (event) => {
     })
   } catch (error: unknown) {
     confirmationEmailSent = false
-    console.error('[availability-booking] Confirmation email failed after appointment was booked', error)
+    console.error(
+      '[availability-booking] Confirmation email failed after appointment was booked',
+      error
+    )
   }
 
   return {

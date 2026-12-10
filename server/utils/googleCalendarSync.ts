@@ -1,8 +1,10 @@
+import { getAssignedClinicianUserId } from './clinician-access'
 import { prisma } from './prisma'
 import { getValidAccessToken, CalendarAuthError } from './google-calendar'
 
 const APP_SOURCE = 'hope-cope-heal'
 const GOOGLE_CALENDAR_API = 'https://www.googleapis.com/calendar/v3'
+const GOOGLE_FETCH_TIMEOUT_MS = 8000
 
 export interface AppointmentSyncOptions {
   userId?: string
@@ -102,7 +104,11 @@ export async function syncAppointmentUpsert(
       return
     }
 
-    const participantIds = Array.from(new Set([appointment.clientId, appointment.adminId])).filter(
+    // The client and their assigned clinician (adminId is whoever booked it, which can be
+    // an admin); fall back to the booker only when the client has no clinician.
+    const clinicianId =
+      (await getAssignedClinicianUserId(appointment.clientId)) ?? appointment.adminId
+    const participantIds = Array.from(new Set([appointment.clientId, clinicianId])).filter(
       (userId) => !options.userId || userId === options.userId
     )
     const payload = buildSanitizedEventPayload(appointment)
@@ -135,6 +141,7 @@ export async function syncAppointmentUpsert(
           : `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(auth.calendarId)}/events`
 
         const res = await fetch(url, {
+          signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
           method: isUpdate ? 'PATCH' : 'POST',
           headers: {
             Authorization: `Bearer ${auth.accessToken}`,
@@ -222,6 +229,7 @@ export async function syncAppointmentDelete(
       try {
         const url = `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(record.calendarId)}/events/${encodeURIComponent(record.externalEventId)}`
         const res = await fetch(url, {
+          signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
           method: 'DELETE',
           headers: {
             Authorization: `Bearer ${auth.accessToken}`,

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { decryptToken, encryptToken } from '../server/utils/calendar-token-encryption'
+import { decryptToken, encryptToken } from './calendar-token-encryption'
 
 describe('calendar token encryption', () => {
   beforeEach(() => {
@@ -21,8 +21,8 @@ describe('calendar token encryption', () => {
   it('rejects tampered tokens', () => {
     const encrypted = encryptToken('sensitive-token')
     const parts = encrypted.split(':')
-    const tamperedBytes = Buffer.from(parts[2], 'base64')
-    tamperedBytes[0] ^= 1
+    const tamperedBytes = Buffer.from(parts[2]!, 'base64')
+    tamperedBytes[0]! ^= 1
     parts[2] = tamperedBytes.toString('base64')
 
     expect(() => decryptToken(parts.join(':'))).toThrow(/tampered|Malformed/)

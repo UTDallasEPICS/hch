@@ -1,4 +1,3 @@
-import { getGoogleCalendarBusyIntervals, intervalsOverlap } from './googleCalendarBusy'
 import type { PrismaClient } from '../../prisma/generated/client'
 import type { VideoConferenceProvider } from '../../prisma/generated/enums'
 
@@ -38,7 +37,8 @@ export type CreateStaffAppointmentInput = {
 
 /**
  * Creates a scheduled appointment and placeholder session note (same rules as POST /api/appointments).
- * Caller must enforce auth, client access, and time validation.
+ * Caller must enforce auth, client access, and time validation, and should run
+ * assertNoGoogleCalendarConflict (googleCalendarBusy.ts) before its transaction.
  */
 export async function createStaffAppointment(
   db: AppointmentDb,
@@ -48,7 +48,7 @@ export async function createStaffAppointment(
   const videoProvider = input.videoProvider ?? null
   const videoJoinUrl = input.videoJoinUrl ?? null
 
-  const [clientUser, existingAppointments, calendarBusy] = await Promise.all([
+  const [clientUser, existingAppointments] = await Promise.all([
     db.user.findUnique({
       where: { id: clientUserId },
       select: { name: true, role: true },
@@ -57,24 +57,10 @@ export async function createStaffAppointment(
       where: { clientId: clientUserId },
       select: { sessionNumber: true, status: true },
     }),
-    getGoogleCalendarBusyIntervals(staffUserId, startTime, endTime, { skipCache: true }),
   ])
 
   if (!clientUser || clientUser.role !== 'CLIENT') {
     throw new Error('INVALID_CLIENT')
-  }
-
-  if (calendarBusy.degraded) {
-    console.warn('[createStaffAppointment] Google Calendar check degraded; falling back to DB', {
-      staffUserId,
-    })
-  } else {
-    const hasCalendarConflict = calendarBusy.intervals.some((busy) =>
-      intervalsOverlap(startTime, endTime, busy.start, busy.end)
-    )
-    if (hasCalendarConflict) {
-      throw new Error('CALENDAR_CONFLICT')
-    }
   }
 
   const activeSessionNumbers = existingAppointments

@@ -99,6 +99,7 @@ async function refreshAccessToken(userId: string, encryptedRefreshToken: string)
   let response: Response
   try {
     response = await fetch('https://oauth2.googleapis.com/token', {
+      signal: AbortSignal.timeout(8000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

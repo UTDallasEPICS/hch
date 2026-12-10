@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { requireUser } from '../../../utils/guard'
+import { encryptToken } from '../../../utils/calendar-token-encryption'
 
 const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
@@ -21,22 +22,36 @@ export default defineEventHandler((event) => {
       statusMessage: 'Google Calendar OAuth environment variables are not configured',
     })
   }
+  // Fail before Google issues tokens if we couldn't store them (missing/bad key).
+  try {
+    encryptToken('probe')
+  } catch {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Google Calendar token encryption key is not configured',
+    })
+  }
 
   const state = randomBytes(32).toString('base64url')
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
 
-  setCookie(event, 'google_calendar_oauth', JSON.stringify({
-    state,
-    verifier,
-    userId: user.id,
-  }), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 10 * 60,
-    path: '/',
-  })
+  setCookie(
+    event,
+    'google_calendar_oauth',
+    JSON.stringify({
+      state,
+      verifier,
+      userId: user.id,
+    }),
+    {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 10 * 60,
+      path: '/',
+    }
+  )
 
   const authorizationUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth')
   authorizationUrl.searchParams.set('client_id', env.data.GOOGLE_CLIENT_ID)

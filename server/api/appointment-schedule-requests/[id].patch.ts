@@ -10,6 +10,7 @@ import {
 } from '../../utils/mail'
 import { formatStoredUserNameInitials } from '../../utils/name'
 import { createStaffAppointment } from '../../utils/create-staff-appointment'
+import { assertNoGoogleCalendarConflict } from '../../utils/googleCalendarBusy'
 import { syncAppointmentUpsert, syncAppointmentDelete } from '../../utils/googleCalendarSync'
 import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
 import { sendAppointmentEmails } from '../../utils/appointment-emails'
@@ -113,6 +114,8 @@ export default defineEventHandler(async (event) => {
     return { id, status: 'DENIED' as const }
   }
 
+  await assertNoGoogleCalendarConflict(req.clientId, start, end)
+
   const appointment = await prisma.$transaction(async (tx) => {
     const appt = await createStaffAppointment(tx, {
       staffUserId: user.id,
@@ -160,16 +163,6 @@ export default defineEventHandler(async (event) => {
 
   await syncAppointmentUpsert(appointment.id)
 
-  await sendAppEmail({
-    to: req.client.email,
-    subject: '[HCH] Session time approved',
-    html: `
-      ${greeting}
-      <p>Your requested session time has been <strong>approved</strong> and added to the calendar.</p>
-      ${rangeHtml}
-      <p>Sign in to the client portal and open <strong>Calendar</strong> to see the confirmed appointment.</p>
-    `,
-  })
   try {
     await sendAppointmentConfirmationEmail({
       to: req.client.email,
@@ -195,4 +188,3 @@ function escapeHtml(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 }
-

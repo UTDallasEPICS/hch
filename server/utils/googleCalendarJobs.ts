@@ -1,12 +1,10 @@
 import { CalendarAuthError, CalendarProviderError, getValidAccessToken } from './google-calendar'
-import { getGoogleCalendarBusyIntervals } from './googleCalendarBusy'
 import { getActiveCalendarAuth, syncAppointmentUpsert } from './googleCalendarSync'
 import { prisma } from './prisma'
 
 const MAX_SYNC_ATTEMPTS = 5
 const RETRY_BATCH_SIZE = 25
 const BACKFILL_BATCH_SIZE = 50
-const BOOKING_HORIZON_DAYS = 180
 const SAFE_SYNC_ERROR = 'Google Calendar event sync failed. Retry or reconnect the account.'
 
 let scheduledRunInProgress = false
@@ -323,42 +321,6 @@ async function markSyncFailed(eventId: string, previousAttempts: number): Promis
   })
 }
 
-/** Refresh ACTIVE clinician calendars over the maximum booking horizon. */
-export async function refreshBusyCache(): Promise<void> {
-  const clinicians = await prisma.user.findMany({
-    where: { role: 'CLINICIAN' },
-    select: { id: true },
-  })
-  const connections = await prisma.calendarConnection.findMany({
-    where: {
-      status: 'ACTIVE',
-      userId: { in: clinicians.map((clinician) => clinician.id) },
-    },
-    select: { userId: true },
-    orderBy: { userId: 'asc' },
-  })
-
-  const now = new Date()
-  const rangeEnd = new Date(now.getTime() + BOOKING_HORIZON_DAYS * 24 * 60 * 60 * 1000)
-  for (const connection of connections) {
-    try {
-      const result = await getGoogleCalendarBusyIntervals(connection.userId, now, rangeEnd, {
-        skipCache: true,
-      })
-      if (result.degraded) {
-        console.warn('[googleCalendarJobs] Busy cache refresh degraded', {
-          userId: connection.userId,
-        })
-      }
-    } catch (error) {
-      console.error('[googleCalendarJobs] Busy cache refresh failed', {
-        userId: connection.userId,
-        errorType: error instanceof Error ? error.name : 'unknown',
-      })
-    }
-  }
-}
-
 /** Check active credentials and record successful token refreshes. */
 export async function checkConnectionHealth(): Promise<void> {
   const connections = await prisma.calendarConnection.findMany({
@@ -415,14 +377,6 @@ export async function runGoogleCalendarSyncTasks(): Promise<void> {
       await checkConnectionHealth()
     } catch (error) {
       console.error('[googleCalendarJobs] Health job failed', {
-        errorType: error instanceof Error ? error.name : 'unknown',
-      })
-    }
-
-    try {
-      await refreshBusyCache()
-    } catch (error) {
-      console.error('[googleCalendarJobs] Busy cache job failed', {
         errorType: error instanceof Error ? error.name : 'unknown',
       })
     }
