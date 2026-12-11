@@ -245,6 +245,14 @@
             variant="soft"
             icon="i-heroicons-pencil-square-20-solid"
           />
+          <UButton
+            v-if="adminData?.isAdmin"
+            to="/clients/metrics"
+            label="Metrics"
+            color="primary"
+            variant="soft"
+            icon="i-heroicons-chart-bar-20-solid"
+          />
           <div class="inline-flex flex-wrap items-center gap-2">
             <UButton
               to="/clients/session-notes-approvals"
