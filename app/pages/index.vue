@@ -266,6 +266,8 @@
       </div>
 
       <NotificationsPanel class="mt-8" />
+      <!-- DEMO ONLY: access-denied check for clinicians -->
+      <DemoAccessCheck v-if="adminData?.isClinician && !adminData?.isAdmin" />
     </template>
   </main>
 
@@ -291,6 +293,8 @@
     />
     <ClientSlotList v-if="!error" class="mt-6" />
     <NotificationsPanel class="mt-8" />
+    <!-- DEMO ONLY: access-denied check for families -->
+    <DemoAccessCheck />
     <ClientScheduleRequestsSection v-if="!error && clientStats?.clinicalStatus != null" />
     <ClientTherapistChangeSection v-if="!error && clientStats?.clinicalStatus != null" />
     <ClientSessionNotesSection />
