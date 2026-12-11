@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { buildAvailabilitySlotCandidates, generateAvailabilitySlots } from './availability-slots'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  buildAvailabilitySlotCandidates,
+  generateAvailabilitySlots,
+  reopenSlotsForCancelledAppointments,
+} from './availability-slots'
 
 describe('availability slot generation', () => {
   it('generates fixed-duration future slots for a one-off block within the horizon', () => {
@@ -113,8 +117,34 @@ describe('availability slot generation', () => {
     )
 
     expect(result.createdCount).toBe(1)
-    expect(created.map((slot) => [slot.startTime.toISOString(), slot.endTime.toISOString()])).toEqual([
-      ['2026-01-05T10:00:00.000Z', '2026-01-05T11:00:00.000Z'],
-    ])
+    expect(
+      created.map((slot) => [slot.startTime.toISOString(), slot.endTime.toISOString()])
+    ).toEqual([['2026-01-05T10:00:00.000Z', '2026-01-05T11:00:00.000Z']])
+  })
+})
+
+describe('reopenSlotsForCancelledAppointments', () => {
+  const now = new Date('2026-01-05T15:00:00.000Z')
+
+  function fakeDb(count = 1) {
+    const updateMany = vi.fn(async () => ({ count }))
+    return { db: { availabilitySlot: { updateMany } } as never, updateMany }
+  }
+
+  it('reopens only future BOOKED slots tied to the cancelled appointments', async () => {
+    const { db, updateMany } = fakeDb(2)
+
+    await expect(reopenSlotsForCancelledAppointments(db, ['a1', 'a2'], now)).resolves.toBe(2)
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { appointmentId: { in: ['a1', 'a2'] }, status: 'BOOKED', startTime: { gt: now } },
+      data: { status: 'OPEN', appointmentId: null },
+    })
+  })
+
+  it('does nothing when no appointments were cancelled', async () => {
+    const { db, updateMany } = fakeDb()
+
+    await expect(reopenSlotsForCancelledAppointments(db, [], now)).resolves.toBe(0)
+    expect(updateMany).not.toHaveBeenCalled()
   })
 })

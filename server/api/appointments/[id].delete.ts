@@ -6,10 +6,12 @@ import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { notifyUser, resolveAppointmentRecipients } from '../../utils/notifications'
 import { sendAppointmentEmails } from '~~/server/utils/appointment-emails'
 import { formatClinicTime } from '../../utils/clinic-time'
+import { reopenSlotsForCancelledAppointments } from '../../utils/availability-slots'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
-  const { type, startTime } = await readBody(event)
+  // The calendar always sends a body; other callers may not.
+  const { type, startTime } = (await readBody(event)) ?? {}
 
   if (!id) {
     throw createError({
@@ -42,56 +44,34 @@ export default defineEventHandler(async (event) => {
   // Never trust a seriesId from the body: it could belong to another client.
   const seriesId = existing.seriesId
 
-  let deletedCount = 0
-
-  // ONE event only
+  // Work out which appointments this cancel covers.
+  let toDelete: { id: string }[] = []
   if (type === 'ONE' || !seriesId) {
-    await syncAppointmentDelete(id)
-    await prisma.appointment.delete({
-      where: { id },
-    })
-    deletedCount = 1
-  }
-
-  // entire series
-  else if (type === 'ALL') {
-    const toDelete = await prisma.appointment.findMany({
-      where: { seriesId },
+    toDelete = [{ id }]
+  } else if (type === 'ALL') {
+    toDelete = await prisma.appointment.findMany({ where: { seriesId }, select: { id: true } })
+  } else if (type === 'FUTURE') {
+    const from = new Date(startTime)
+    if (Number.isNaN(from.getTime())) {
+      throw createError({ statusCode: 400, statusMessage: 'A valid startTime is required' })
+    }
+    toDelete = await prisma.appointment.findMany({
+      where: { seriesId, startTime: { gte: from } },
       select: { id: true },
     })
-    for (const appt of toDelete) {
-      await syncAppointmentDelete(appt.id)
-    }
-    const result = await prisma.appointment.deleteMany({
-      where: { seriesId },
-    })
-    deletedCount = result.count
+  }
+  const ids = toDelete.map((appt) => appt.id)
+
+  for (const appointmentId of ids) {
+    await syncAppointmentDelete(appointmentId)
   }
 
-  // this and future
-  else if (type === 'FUTURE') {
-    const toDelete = await prisma.appointment.findMany({
-      where: {
-        seriesId,
-        startTime: {
-          gte: new Date(startTime),
-        },
-      },
-      select: { id: true },
-    })
-    for (const appt of toDelete) {
-      await syncAppointmentDelete(appt.id)
-    }
-    const result = await prisma.appointment.deleteMany({
-      where: {
-        seriesId,
-        startTime: {
-          gte: new Date(startTime),
-        },
-      },
-    })
-    deletedCount = result.count
-  }
+  // Reopen any open-slot bookings in the same transaction as the delete.
+  const deletedCount = await prisma.$transaction(async (tx) => {
+    await reopenSlotsForCancelledAppointments(tx, ids)
+    const result = await tx.appointment.deleteMany({ where: { id: { in: ids } } })
+    return result.count
+  })
 
   // Notify after the delete succeeds. No appointmentId: the row no longer exists.
   try {

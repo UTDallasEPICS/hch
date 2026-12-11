@@ -245,6 +245,14 @@
             variant="soft"
             icon="i-heroicons-pencil-square-20-solid"
           />
+          <UButton
+            v-if="adminData?.isAdmin"
+            to="/clients/metrics"
+            label="Metrics"
+            color="primary"
+            variant="soft"
+            icon="i-heroicons-chart-bar-20-solid"
+          />
           <div class="inline-flex flex-wrap items-center gap-2">
             <UButton
               to="/clients/session-notes-approvals"
@@ -266,6 +274,8 @@
       </div>
 
       <NotificationsPanel class="mt-8" />
+      <!-- DEMO ONLY: access-denied check for clinicians -->
+      <DemoAccessCheck v-if="adminData?.isClinician && !adminData?.isAdmin" />
     </template>
   </main>
 
@@ -291,6 +301,8 @@
     />
     <ClientSlotList v-if="!error" class="mt-6" />
     <NotificationsPanel class="mt-8" />
+    <!-- DEMO ONLY: access-denied check for families -->
+    <DemoAccessCheck />
     <ClientScheduleRequestsSection v-if="!error && clientStats?.clinicalStatus != null" />
     <ClientTherapistChangeSection v-if="!error && clientStats?.clinicalStatus != null" />
     <ClientSessionNotesSection />
