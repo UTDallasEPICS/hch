@@ -5,6 +5,9 @@ import { assertNoGoogleCalendarConflict } from '../../../utils/googleCalendarBus
 import { syncAppointmentUpsert } from '../../../utils/googleCalendarSync'
 import { isEmailConfigured, sendAppointmentConfirmationEmail } from '../../../utils/mail'
 import { prisma } from '../../../utils/prisma'
+import { notifyUser, resolveAppointmentRecipients } from '../../../utils/notifications'
+import { sendAppointmentEmails } from '../../../utils/appointment-emails'
+import { formatClinicTime } from '../../../utils/clinic-time'
 
 export default defineEventHandler(async (event) => {
   const user = requireClientUser(event)
@@ -116,6 +119,29 @@ export default defineEventHandler(async (event) => {
       '[availability-booking] Confirmation email failed after appointment was booked',
       error
     )
+  }
+
+  // Same "Session booked" notice staff bookings send (notification policy):
+  // in-app for the client and their clinician. The client already has the
+  // confirmation email above, so only the others get the booked email.
+  try {
+    const recipients = await resolveAppointmentRecipients(user.id)
+    const when = formatClinicTime(booking.appointment.startTime)
+    for (const userId of recipients) {
+      await notifyUser({
+        userId,
+        type: 'APPOINTMENT_BOOKED',
+        title: 'Session booked',
+        message: `Session booked for ${when}.`,
+        appointmentId: booking.appointment.id,
+      })
+    }
+    await sendAppointmentEmails(
+      recipients.filter((userId) => userId !== user.id),
+      { kind: 'BOOKED', clientUserId: user.id, when, count: 1 }
+    )
+  } catch (error: unknown) {
+    console.error('[availability-booking] Booking notification failed', error)
   }
 
   return {

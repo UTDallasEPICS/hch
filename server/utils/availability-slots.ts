@@ -31,9 +31,7 @@ export type RecurringAvailabilityInput = AvailabilityGenerationOptions & {
   weeklyAvailability: WeeklyAvailabilityRule[]
 }
 
-export type AvailabilityGenerationInput =
-  | OneOffAvailabilityInput
-  | RecurringAvailabilityInput
+export type AvailabilityGenerationInput = OneOffAvailabilityInput | RecurringAvailabilityInput
 
 type SlotData = {
   clinicianUserId: string
@@ -196,11 +194,7 @@ function makeSlotData(
   }
 }
 
-function generateOneOffSlots(
-  input: OneOffAvailabilityInput,
-  now: Date,
-  horizonEnd: Date
-) {
+function generateOneOffSlots(input: OneOffAvailabilityInput, now: Date, horizonEnd: Date) {
   assertValidDate(input.startTime, 'startTime')
   assertValidDate(input.endTime, 'endTime')
   if (input.endTime <= input.startTime) {
@@ -224,11 +218,7 @@ function generateOneOffSlots(
   return slots
 }
 
-function generateRecurringSlots(
-  input: RecurringAvailabilityInput,
-  now: Date,
-  horizonEnd: Date
-) {
+function generateRecurringSlots(input: RecurringAvailabilityInput, now: Date, horizonEnd: Date) {
   if (!input.weeklyAvailability.length) {
     throw new Error('weeklyAvailability must contain at least one rule')
   }
@@ -285,9 +275,7 @@ function generateRecurringSlots(
 export function buildAvailabilitySlotCandidates(input: AvailabilityGenerationInput) {
   const now = input.now ?? new Date()
   assertOptions(input, now)
-  const horizonEnd = new Date(
-    now.getTime() + input.bookingHorizonDays * MINUTES_PER_DAY * 60_000
-  )
+  const horizonEnd = new Date(now.getTime() + input.bookingHorizonDays * MINUTES_PER_DAY * 60_000)
 
   return input.sourceType === 'ONE_OFF'
     ? generateOneOffSlots(input, now, horizonEnd)
@@ -350,9 +338,7 @@ export async function getAvailableAvailabilitySlotCandidates(
       !existingSlots.some((existing) =>
         overlaps(slot.startTime, slot.endTime, existing.startTime, existing.endTime)
       ) &&
-      !busyIntervals.some((busy) =>
-        overlaps(slot.startTime, slot.endTime, busy.start, busy.end)
-      )
+      !busyIntervals.some((busy) => overlaps(slot.startTime, slot.endTime, busy.start, busy.end))
   )
 
   return availableSlots
@@ -367,4 +353,27 @@ export async function generateAvailabilitySlots(
 
   const result = await db.availabilitySlot.createMany({ data: availableSlots })
   return { createdCount: result.count }
+}
+/**
+ * Puts the slots behind cancelled appointments back on the open list, so a
+ * cancellation doesn't cost the clinician that hour. Call it before deleting
+ * the appointments: deleting one only clears the slot's appointmentId, which
+ * would leave the slot BOOKED with nothing booked in it.
+ * Slots that have already started stay as they are; nobody can book them.
+ */
+export async function reopenSlotsForCancelledAppointments(
+  db: Pick<PrismaClient, 'availabilitySlot'>,
+  appointmentIds: string[],
+  now: Date = new Date()
+): Promise<number> {
+  if (appointmentIds.length === 0) return 0
+  const result = await db.availabilitySlot.updateMany({
+    where: {
+      appointmentId: { in: appointmentIds },
+      status: 'BOOKED',
+      startTime: { gt: now },
+    },
+    data: { status: 'OPEN', appointmentId: null },
+  })
+  return result.count
 }
