@@ -321,7 +321,12 @@ watch(calendarQueryParams, async () => {
 
 watch(clients, (availableClients) => {
   const allowedClientIds = new Set(availableClients.map((client) => client.id))
-  clientFilter.value = clientFilter.value.filter((id) => allowedClientIds.has(id))
+  const allowedFilter = clientFilter.value.filter((id) => allowedClientIds.has(id))
+  // Only assign when something was removed: a new array, even an identical one, changes
+  // calendarQueryParams, which reloads clients and runs this watcher again, forever.
+  if (allowedFilter.length !== clientFilter.value.length) {
+    clientFilter.value = allowedFilter
+  }
 })
 
 const isViewModalOpen = ref(false)
