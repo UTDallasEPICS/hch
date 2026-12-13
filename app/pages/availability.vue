@@ -187,6 +187,9 @@
   }
 
   watch(() => form.clinicianUserId, loadSlots)
+  // The clinician is usually already set by the time the watcher above is registered,
+  // so it doesn't fire on page open. onMounted also keeps the request off the server render.
+  onMounted(loadSlots)
 
   async function previewSlots() {
     loadingPreview.value = true
